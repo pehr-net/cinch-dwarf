@@ -158,6 +158,11 @@ pyelftools does more than the other two: it keeps every row and entry it reads, 
 refers to. That is what a Python program gets from its public calls. Finding the row for an address, and version 5
 data, are not timed.
 
+What each checks of its input was read in its source (bench/checks.json). cinch-dwarf and gimli check the same things
+and decode the same fields: every row, and every attribute of every entry. pyelftools checks less: a read is held to
+the section's end and not to the unit's, and it takes a unit's length, a number of more than 64 bits, a code given
+twice and an address that overflows as they come.
+
 The times below are of the version before entries were read without an object for each number. Since then the
 entries case runs 21% fewer instructions; its time has not been measured again.
 
