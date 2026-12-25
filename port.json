@@ -4,9 +4,15 @@
   "port.json",
   "upstream.json",
   "main.cinch",
+  "testee.cinch",
   "steps",
   "dwarf",
-  "tests"
+  "tests",
+  "conformance/judge.py",
+  "conformance/samples",
+  "conformance/reference/Cargo.toml",
+  "conformance/reference/Cargo.lock",
+  "conformance/reference/src"
  ],
  "steps": {
   "test": {
@@ -33,6 +39,25 @@
    "help": "the upstreams conformance judges by, at their pins; runs none of them",
    "sandbox": "fetch",
    "script": "steps/fetch.sh"
+  },
+  "conformance": {
+   "help": "this library and gimli on the same sections, whole and damaged; the verdict into conformance/verdict.txt",
+   "sandbox": "build",
+   "script": "steps/conformance.sh",
+   "bring_back": [
+    {
+     "from": "verdict.txt",
+     "to": "conformance/",
+     "as": "file"
+    }
+   ]
+  }
+ },
+ "sources": {
+  "cinch-ports": {
+   "ship": [
+    "portlib"
+   ]
   }
  }
 }

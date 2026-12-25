@@ -1,0 +1,12 @@
+# gimli's answers to the corpus (steps/conformance.sh), for this library to be judged by.
+[package]
+name = "reference"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+# MIT OR Apache-2.0; the release upstream.json pins. Reading only.
+gimli = { version = "=0.34.1", default-features = false, features = ["read", "std"] }

@@ -1,0 +1,198 @@
+-- | What this library reads in a directory of raw sections (`line`, `abbrev`, `info`), a line for
+-- each thing read, in the words conformance/reference uses: every line table, then every unit
+-- with its entries. Arguments: the directory, and `big` or `little`.
+
+import data/bytes as bytes
+import data/core (Cons, Err, List, Nil, None, Ok, Option, Some)
+import data/list (reverse)
+import data/machine (bit-and-i64, wrapping-add-i64, wrapping-shr-i64, wrapping-u64-to-i64)
+import data/nat as nat
+import data/string (String)
+import data/string as string
+import dwarf/abbrev (Abbreviations, abbreviations)
+import dwarf/error (error-text)
+import dwarf/line as line
+import dwarf/read (Dwarf32, Dwarf64, Format, Part, byte-at, part-of)
+import dwarf/unit as unit
+import effect/process (args)
+import portlib/file (slurp)
+
+digit: I64 -> String
+digit x =
+  if 0 <= x then
+      let k = nat/from-i64 x in
+      string/slice-bytes "0123456789abcdef" k (k + 1)
+    else ""
+
+number: U64 -> String
+number = string/from-u64
+
+-- | A flag as 0 or 1.
+flag: Bool -> String
+flag b = if b then "1" else "0"
+
+hex: Part -> String
+hex s = string/concat-all (reverse (hex-from s.buf s.to s.from []))
+
+#[decreases(n - p)]
+hex-from: Bytes -> I64 -> I64 -> List String -> List String
+hex-from b n p acc =
+  if p < n then
+      let c = byte-at b p in
+      hex-from b n (wrapping-add-i64 p 1) (digit (bit-and-i64 c 15) : digit (bit-and-i64 (wrapping-shr-i64 c 4) 15) : acc)
+    else acc
+
+width: Format -> String
+width f = case f of
+  Dwarf32 -> "32"
+  Dwarf64 -> "64"
+
+-- | A line of words.
+say: List String -> List String -> List String
+say words acc = "\n" : string/concat-all (spaced words) : acc
+
+spaced: List String -> List String
+spaced ws = case ws of
+  Nil -> Nil
+  Cons w rest -> case rest of
+    Nil -> Cons w Nil
+    Cons _ _ -> Cons w (Cons " " (spaced rest))
+
+-- Line tables --------------------------------------------------------------------------
+
+name: line/Name -> String
+name x = case x of
+  line/Inline s -> string/concat "text " (hex s)
+  line/InDebugStr v -> string/concat "str " (number v)
+  line/InDebugLineStr v -> string/concat "linestr " (number v)
+  line/InSupplementaryStr v -> string/concat "supstr " (number v)
+  line/StrOffsetsIndex v -> string/concat "strx " (number v)
+  line/NotText -> "other"
+
+#[decreases(n - p)]
+tables: Part -> I64 -> I64 -> List String -> List String
+tables s n p acc =
+  if p < n then case line/header s p 8 of
+      Err e -> say ["table", string/from-i64 p, error-text e] acc
+      Ok h ->
+        let top = say ["table", string/from-i64 p, number h.version, width h.format, string/from-i64 h.address-size,
+          number h.min-length, number h.max-ops, flag h.default-stmt, string/from-i64 h.line-base, number h.line-range, string/from-i64 h.opcode-base] acc in
+        let whole = rows h (h.program).to (line/start h) (files h.files (directories h.directories top)) in
+        if p < h.after then tables s n h.after whole else whole
+    else acc
+
+directories: List line/Name -> List String -> List String
+directories ds acc = case ds of
+  Nil -> acc
+  Cons d rest -> directories rest (say ["dir", name d] acc)
+
+files: List line/FileEntry -> List String -> List String
+files fs acc = case fs of
+  Nil -> acc
+  Cons f rest ->
+    let source = case f.source of
+      None -> "none"
+      Some x -> name x
+    in
+    files rest (say ["file", name f.name, number f.directory, number f.timestamp, number f.size, source] acc)
+
+#[decreases(n - st.at)]
+rows: line/Header -> I64 -> line/State -> List String -> List String
+rows h n st acc = case line/next h st of
+  line/End -> acc
+  line/Fail e -> say ["row", error-text e] acc
+  line/RowAt r after ->
+    let more = say ["row", number r.address, number r.op-index, number r.file, number r.line, number r.column,
+      string/concat-all [flag r.is-stmt, flag r.basic-block, flag r.end-sequence, flag r.prologue-end, flag r.epilogue-begin],
+      number r.isa, number r.discriminator] acc in
+    if st.at < n && st.at < after.at then rows h n after more else more
+
+-- Units ----------------------------------------------------------------------------------
+
+kind: unit/Kind -> List String
+kind k = case k of
+  unit/Compilation -> ["compile"]
+  unit/Partial -> ["partial"]
+  unit/TypeUnit s o -> ["type", number s, number o]
+  unit/Skeleton i -> ["skeleton", number i]
+  unit/SplitCompilation i -> ["split", number i]
+  unit/SplitType s o -> ["splittype", number s, number o]
+
+value: unit/Value -> List String
+value v = case v of
+  unit/Address x -> ["addr", number x]
+  unit/Block b -> ["block", hex b]
+  unit/Data1 x -> ["data1", number x]
+  unit/Data2 x -> ["data2", number x]
+  unit/Data4 x -> ["data4", number x]
+  unit/Data8 x -> ["data8", number x]
+  unit/Data16 _ -> ["data16"]
+  unit/Unsigned x -> ["udata", number x]
+  unit/Signed x -> ["sdata", number x]
+  unit/Expression b -> ["expr", hex b]
+  unit/Flag b -> ["flag", flag b]
+  unit/SectionOffset x -> ["sec", number x]
+  unit/UnitRef x -> ["ref", number x]
+  unit/InfoRef x -> ["info", number x]
+  unit/SignatureRef x -> ["sig", number x]
+  unit/SupplementaryRef x -> ["sup", number x]
+  unit/Text s -> ["text", hex s]
+  unit/InDebugStr x -> ["str", number x]
+  unit/InDebugLineStr x -> ["linestr", number x]
+  unit/InSupplementaryStr x -> ["supstr", number x]
+  unit/StrOffsetsIndex x -> ["strx", number x]
+  unit/AddressIndex x -> ["addrx", number x]
+  unit/LocationListIndex x -> ["locx", number x]
+  unit/RangeListIndex x -> ["rngx", number x]
+
+#[decreases(n - p)]
+units: Part -> Part -> I64 -> I64 -> List String -> List String
+units s shapes n p acc =
+  if p < n then case unit/header s p of
+      Err e -> say ["unit", error-text e] acc
+      Ok h ->
+        let top = say ("unit" : number h.version : width h.format : string/from-i64 h.address-size : number h.abbreviations-at : kind h.kind) acc in
+        let whole = case abbreviations shapes (wrapping-u64-to-i64 h.abbreviations-at) of
+          Err e -> say ["entry", error-text e] top
+          Ok a -> entries h a (h.entries).to (unit/start h) top
+        in
+        if p < h.after then units s shapes n h.after whole else whole
+    else acc
+
+#[decreases(n - st.at)]
+entries: unit/Header -> Abbreviations -> I64 -> unit/State -> List String -> List String
+entries h a n st acc = case unit/next h a st of
+  unit/End -> acc
+  unit/Fail e -> say ["entry", error-text e] acc
+  unit/EntryAt x after ->
+    let more = attributes x.attributes (say ["entry", string/from-i64 x.offset, string/from-i64 x.depth, number x.tag, flag x.children] acc) in
+    if st.at < n && st.at < after.at then entries h a n after more else more
+
+attributes: List unit/Attribute -> List String -> List String
+attributes xs acc = case xs of
+  Nil -> acc
+  Cons x rest -> attributes rest (say (" " : number x.name : number x.form : value x.value) acc)
+
+-- | A section's bytes; none when it has no file.
+section: String -> String -> [IO] Bytes
+section dir file = do
+  got <- slurp (string/concat-all [dir, "/", file])
+  case got of
+    None -> bytes/new 0
+    Some b -> b
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok (Cons dir (Cons order _)) -> do
+      let big = string/compare order "big" == 0
+      l <- section dir "line"
+      a <- section dir "abbrev"
+      i <- section dir "info"
+      let table = part-of l big
+      let shapes = part-of a big
+      let info = part-of i big
+      _ <- ioWrite (string/to-bytes (string/concat-all (reverse (units info shapes info.to 0 (tables table table.to 0 [])))))
+      0
+    _ -> 2

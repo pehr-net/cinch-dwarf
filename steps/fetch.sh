@@ -13,3 +13,4 @@ for k, u in json.load(open("upstream.json"))["upstreams"].items():
   fi
   git -C "$dir" log -1 --format="$name %H %cs"
 done
+cargo fetch --locked --quiet --manifest-path conformance/reference/Cargo.toml 2>&1
