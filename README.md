@@ -72,6 +72,11 @@ faults and every loop ends, on any bytes whatever; and no function has an effect
 under `proofs/false` were each refused. That an answer is right is tested, not proved, and no claim bounds time: units that
 share one abbreviation table each read it again.
 
+The pinned compiler has two known faults through which it can accept a false proof: it can take a reused
+name for the outer one, and it can be talked into a loop that never ends. A text search finds neither
+pattern in this library's own code (2026-12-25); the standard library's code was not searched. Both are
+rows of the ports' shared list of assumptions, which port.json answers.
+
 ## Conformance
 
 Run on 2026-12-25 with no differences. There is no official DWARF test suite that
