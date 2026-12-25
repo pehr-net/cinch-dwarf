@@ -6,7 +6,6 @@
 
 import conformance/say (section)
 import data/core (Cons, List, Nil, Ok)
-import data/machine (wrapping-add-i64)
 import data/string (String)
 import data/string as string
 import dwarf/error (Error, error-text)
@@ -34,10 +33,10 @@ each: Part -> Part -> Part -> Part -> I64 -> I64 -> [IO] Int
 each lines line-strings strings asked n p =
   if p < n then case read-uint asked p 8 of
       Bad _ -> 1
-      Got a _ -> do
+      Got a q -> do
         _ <- ioWrite (answer lines line-strings strings a)
         _ <- ioWrite line-end
-        each lines line-strings strings asked n (wrapping-add-i64 p 8)
+        if p < q then each lines line-strings strings asked n q else 1
     else 0
 
 main: [IO] Int
