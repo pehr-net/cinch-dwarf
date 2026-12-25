@@ -1,0 +1,46 @@
+-- | Line tables written by hand, read whole and cut short.
+
+import data/core (Err, List, Ok)
+import data/string (String)
+import data/string as string
+import dwarf/error (error-text)
+import dwarf/line (End, Fail, Header, RowAt, State, header, next, start)
+import dwarf/read (part-of)
+import tests/check (Outcome, expect-text, outcome, unhex)
+
+export line-tests
+
+-- | The rows of the unit at the start of `hex`, one "address:line" each, and how they ended.
+rows-of: String -> String
+rows-of hex = case header (part-of (unhex hex) False) 0 8 of
+  Err e -> error-text e
+  Ok h -> walk h (start h) 100
+
+-- | At most `k` rows.
+#[decreases(k)]
+walk: Header -> State -> Nat -> String
+walk h st k =
+  if k == 0 then "too many rows"
+    else case next h st of
+      Fail e -> error-text e
+      End -> "end"
+      RowAt r after ->
+        let mark = if r.end-sequence then "! " else " " in
+        string/concat-all [string/from-u64 r.address, ":", string/from-u64 r.line, mark, walk h after (k - 1)]
+
+-- | A version 4 unit of one directory and one file. The program: address 0x1000, line 10, a row;
+-- a special opcode that adds 4 and 1; 4 more bytes, and the end of the sequence.
+unit: String
+unit = "3500000004001b000000010101fb0e0d00010101010000000100000161000062000100000000090200100000000000000309014b0204000101"
+
+line-tests: Unit -> List Outcome
+line-tests _ = [
+  outcome "a version 4 table" [expect-text "unit" (rows-of unit) "4096:10 4100:11 4104:11! end"],
+  outcome "a line table refused" [
+    expect-text "no bytes" (rows-of "") "UnexpectedEof",
+    expect-text "version 6" (rows-of "020000000600") "UnknownVersion(6)",
+    expect-text "a reserved length" (rows-of "f0ffffff") "UnknownReservedLength(4294967280)",
+    expect-text "a unit longer than its section" (rows-of "0800000002000200000000") "UnexpectedEof",
+    expect-text "an instruction length of 0" (rows-of "0700000002000100000000") "MinimumInstructionLengthZero"
+  ]
+]

@@ -1,0 +1,38 @@
+{
+ "port": "cinch-dwarf",
+ "ship": [
+  "port.json",
+  "upstream.json",
+  "main.cinch",
+  "steps",
+  "dwarf",
+  "tests"
+ ],
+ "steps": {
+  "test": {
+   "help": "the test suite on the seed compiler (cinch run main.cinch); arguments added, such as --opt-level 2",
+   "sandbox": "build",
+   "script": "steps/test.sh"
+  },
+  "stage3": {
+   "help": "the test suite built by Stage 3 and run; argument: the optimisation level (2)",
+   "sandbox": "build",
+   "script": "steps/stage3.sh"
+  },
+  "entry": {
+   "help": "an entry file of the tree, given after --, built by Stage 3 and run",
+   "sandbox": "build",
+   "script": "steps/entry.sh"
+  },
+  "cinch": {
+   "help": "any cinch command in the tree, on the seed compiler, given after --",
+   "sandbox": "build",
+   "script": "steps/cinch.sh"
+  },
+  "fetch": {
+   "help": "the upstreams conformance judges by, at their pins; runs none of them",
+   "sandbox": "fetch",
+   "script": "steps/fetch.sh"
+  }
+ }
+}

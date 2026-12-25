@@ -13,10 +13,10 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 | Part | What is read | State |
 | --- | --- | --- |
 | `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row | Written, never compiled |
-| `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Not written |
+| `.debug_abbrev`, `.debug_info` | Units of versions 2 to 5: headers, entries with their depth, every attribute form as its raw value | Written, never compiled |
 | `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses the two above refer to | Not written |
 | 32-bit and 64-bit DWARF, either byte order, addresses of 1, 2, 4 and 8 bytes | | In the readers |
-| Units of versions 2 and 3, location and range lists, expressions evaluated, unwinding, `.debug_names`, split DWARF packages, `.debug_types`, writing | Nothing | Left out |
+| Location and range lists, expressions evaluated, unwinding, `.debug_names`, split DWARF packages, `.debug_types`, writing | Nothing | Left out |
 | Relocatable `.o` files | Nothing: their sections need relocations applied first | Left out |
 
 The library takes sections as `Bytes`. Finding them in a file is the standard library's `data/elf`.

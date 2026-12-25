@@ -1,0 +1,79 @@
+-- | `.debug_abbrev`: the shapes of a unit's entries. Each shape has a code; an entry names its code
+-- and gives only the attributes' values.
+--
+-- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/abbrev.rs.
+
+import data/core (Err, List, None, Ok, Option, Result, Some)
+import data/list as list
+import data/machine (eq-u64, gt-u64)
+import data/map (Map, empty, insert, lookup)
+import dwarf/error (AbbreviationTagZero, AttributeFormZero, AttributeNameZero, DuplicateAbbreviationCode, Error, InvalidAbbreviationChildren)
+import dwarf/read (Bad, Got, Part, read-sleb, read-u8, read-uleb, read-uleb16)
+
+export Spec (..), Abbreviation (..), Abbreviations (..)
+export abbreviations, find
+
+-- | An attribute's name and form. `constant` is the value itself, by its 64 bits, for the one form
+-- that keeps it here (`DW_FORM_implicit_const`).
+data Spec = { name: U64, form: U64, constant: Option U64 }
+
+data Abbreviation = { code: U64, tag: U64, children: Bool, specs: List Spec }
+
+-- | A unit's shapes by their codes.
+data Abbreviations = { by-code: Map U64 Abbreviation }
+
+-- | The shape a code names.
+find: Abbreviations -> U64 -> Option Abbreviation
+find t code = lookup code t.by-code
+
+-- | The shapes from `p` up to the code 0 that ends them, or to the end of the section.
+abbreviations: Part -> I64 -> Result Error Abbreviations
+abbreviations s p = collect s s.to p empty
+
+#[decreases(n - p)]
+collect: Part -> I64 -> I64 -> Map U64 Abbreviation -> Result Error Abbreviations
+collect s n p m =
+  if p >= n then Ok (Abbreviations { by-code = m })
+    else case read-uleb s p of
+      Bad e -> Err e
+      Got code q -> if eq-u64 code 0 then Ok (Abbreviations { by-code = m })
+        else case abbreviation s q code of
+          Err e -> Err e
+          Ok (a, r) -> case lookup code m of
+            Some _ -> Err (DuplicateAbbreviationCode code)
+            None -> if p < r then collect s n r (insert code a m) else Ok (Abbreviations { by-code = m })
+
+-- | One shape, from after its code.
+abbreviation: Part -> I64 -> U64 -> Result Error (Abbreviation, I64)
+abbreviation s p code = case read-uleb16 s p of
+  Bad e -> Err e
+  Got tag q -> if eq-u64 tag 0 then Err AbbreviationTagZero
+    else case read-u8 s q of
+      Bad e -> Err e
+      Got c r -> if gt-u64 c 1 then Err (InvalidAbbreviationChildren c)
+        else case specs-from s s.to r [] of
+          Err e -> Err e
+          Ok (specs, w) -> Ok (Abbreviation { code = code, tag = tag, children = eq-u64 c 1, specs = specs }, w)
+
+-- | The attributes up to the pair of zeros that ends them.
+#[decreases(n - p)]
+specs-from: Part -> I64 -> I64 -> List Spec -> Result Error (List Spec, I64)
+specs-from s n p acc = case read-uleb16 s p of
+  Bad e -> Err e
+  Got name q -> case read-uleb16 s q of
+    Bad e -> Err e
+    Got form r ->
+      if eq-u64 name 0 then (if eq-u64 form 0 then Ok (list/reverse acc, r) else Err AttributeNameZero)
+        else if eq-u64 form 0 then Err AttributeFormZero
+        else case constant-of s form r of
+          Err e -> Err e
+          Ok (c, w) ->
+            let x = Spec { name = name, form = form, constant = c } in
+            if p < n && p < w then specs-from s n w (x : acc) else Ok (list/reverse (x : acc), w)
+
+constant-of: Part -> U64 -> I64 -> Result Error (Option U64, I64)
+constant-of s form p =
+  if eq-u64 form 33 then case read-sleb s p of
+      Bad e -> Err e
+      Got v q -> Ok (Some v, q)
+    else Ok (None, p)

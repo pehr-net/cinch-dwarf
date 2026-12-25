@@ -1,0 +1,35 @@
+{
+ "upstreams": {
+  "gimli": {
+   "repo": "https://github.com/gimli-rs/gimli.git",
+   "tag": "v0.34.1",
+   "commit": "0863a36ad5ab9e091977b0fcba7388fb6eb242ea",
+   "licence": "MIT OR Apache-2.0",
+   "licence_file": "LICENSE-APACHE",
+   "roles": [
+    "ported-from",
+    "reference"
+   ],
+   "stable": "^(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "taken under Apache-2.0",
+   "modules": {
+    "dwarf/error.cinch": [
+     "src/read/mod.rs"
+    ],
+    "dwarf/read.cinch": [
+     "src/read/reader.rs",
+     "src/leb128.rs"
+    ],
+    "dwarf/line.cinch": [
+     "src/read/line.rs"
+    ],
+    "dwarf/abbrev.cinch": [
+     "src/read/abbrev.rs"
+    ],
+    "dwarf/unit.cinch": [
+     "src/read/unit.rs"
+    ]
+   }
+  }
+ }
+}

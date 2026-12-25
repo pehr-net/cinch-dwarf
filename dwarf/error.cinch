@@ -24,6 +24,14 @@ data Error
   | OpcodeBaseZero
   | MissingFileEntryFormatPath
   | AddressOverflow
+  | DuplicateAbbreviationCode U64
+  | AbbreviationTagZero
+  | InvalidAbbreviationChildren U64
+  | AttributeNameZero
+  | AttributeFormZero
+  | InvalidAbbreviationCode U64
+  | InvalidImplicitConst
+  | UnknownUnitType U64
 
 with-number: String -> U64 -> String
 with-number name x = string/concat-all [name, "(", string/from-u64 x, ")"]
@@ -45,3 +53,11 @@ error-text e = case e of
   OpcodeBaseZero -> "OpcodeBaseZero"
   MissingFileEntryFormatPath -> "MissingFileEntryFormatPath"
   AddressOverflow -> "AddressOverflow"
+  DuplicateAbbreviationCode x -> with-number "DuplicateAbbreviationCode" x
+  AbbreviationTagZero -> "AbbreviationTagZero"
+  InvalidAbbreviationChildren x -> with-number "InvalidAbbreviationChildren" x
+  AttributeNameZero -> "AttributeNameZero"
+  AttributeFormZero -> "AttributeFormZero"
+  InvalidAbbreviationCode x -> with-number "InvalidAbbreviationCode" x
+  InvalidImplicitConst -> "InvalidImplicitConst"
+  UnknownUnitType x -> with-number "UnknownUnitType" x

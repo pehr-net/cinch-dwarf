@@ -1,0 +1,67 @@
+-- | A unit written by hand, read whole and with faults.
+
+import data/core (Cons, Err, List, Nil, Ok)
+import data/machine (wrapping-u64-to-i64)
+import data/string (String)
+import data/string as string
+import dwarf/abbrev (Abbreviations, abbreviations)
+import dwarf/error (error-text)
+import dwarf/read (part-of)
+import dwarf/unit (Attribute, End, EntryAt, Fail, Header, InDebugStr, SectionOffset, Signed, State, Text, header, next, start)
+import tests/check (Outcome, expect-text, outcome, unhex)
+
+export unit-tests
+
+-- | The entries of the unit at the start of `info`: "offset/depth/tag" and its values.
+entries-of: String -> String -> String
+entries-of info shapes = case header (part-of (unhex info) False) 0 of
+  Err e -> error-text e
+  Ok h -> case abbreviations (part-of (unhex shapes) False) (wrapping-u64-to-i64 h.abbreviations-at) of
+    Err e -> error-text e
+    Ok a -> walk h a (start h) 100
+
+#[decreases(k)]
+walk: Header -> Abbreviations -> State -> Nat -> String
+walk h a st k =
+  if k == 0 then "too many entries"
+    else case next h a st of
+      Fail e -> error-text e
+      End -> "end"
+      EntryAt x after -> string/concat-all [
+        string/from-i64 x.offset, "/", string/from-i64 x.depth, "/", string/from-u64 x.tag, values x.attributes, " ", walk h a after (k - 1)]
+
+values: List Attribute -> String
+values xs = case xs of
+  Nil -> ""
+  Cons x rest -> string/concat-all [" ", string/from-u64 x.name, "=", shown x, values rest]
+
+shown: Attribute -> String
+shown x = case x.value of
+  Text s -> string/concat "text " (string/from-i64 s.from)
+  Signed v -> string/from-u64 v
+  SectionOffset v -> string/concat "at " (string/from-u64 v)
+  InDebugStr v -> string/concat "str " (string/from-u64 v)
+  _ -> "other"
+
+-- | A version 5 unit: an entry with a string, a constant kept in its shape and an offset, a child
+-- with a name in .debug_str, and the end of the children.
+unit: String
+unit = "15000000050001080000000001780000000000020700000000"
+
+shapes: String
+shapes = "011101250813212a10170000022400030e000000"
+
+unit-tests: Unit -> List Outcome
+unit-tests _ = [
+  outcome "a version 5 unit" [
+    expect-text "unit" (entries-of unit shapes) "12/0/17 37=text 13 19=42 16=at 0 19/1/36 3=str 7 24/1/0 end"
+  ],
+  outcome "a unit refused" [
+    expect-text "a code with no shape" (entries-of unit "00") "InvalidAbbreviationCode(1)",
+    expect-text "a code twice" (entries-of unit "01110000000111000000") "DuplicateAbbreviationCode(1)",
+    expect-text "a shape with no tag" (entries-of unit "0100") "AbbreviationTagZero",
+    expect-text "a form of 0" (entries-of unit "0111000100") "AttributeFormZero",
+    expect-text "an unknown form" (entries-of unit "0111002502000000") "UnknownForm(2)",
+    expect-text "an unknown unit type" (entries-of "080000000500090800000000" shapes) "UnknownUnitType(9)"
+  ]
+]

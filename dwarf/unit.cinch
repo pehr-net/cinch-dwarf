@@ -1,0 +1,258 @@
+-- | `.debug_info`: a unit's header, and its entries in the order they are written, each with its
+-- depth in the tree and its attributes' values as stored.
+--
+-- `header` reads one unit's header; `start` and `next` then give its entries one at a time.
+-- An offset into another section, or an index into one, stays that number here.
+--
+-- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/unit.rs.
+
+import data/core (Cons, Err, List, Nil, None, Ok, Option, Result, Some)
+import data/list as list
+import data/machine (eq-u64, gt-u64, lt-u64, wrapping-add-i64, wrapping-sub-i64, wrapping-u64-to-i64)
+import dwarf/abbrev (Abbreviations, Spec, find)
+import dwarf/error (Error, InvalidAbbreviationCode, InvalidImplicitConst, UnknownForm, UnknownUnitType, UnknownVersion)
+import dwarf/read (Bad, BadLength, BadPart, Dwarf32, Dwarf64, Format, Got, GotLength, GotPart, Part, read-address, read-address-size, read-length, read-offset, read-sleb, read-string, read-u8, read-uint, read-uleb, read-uleb16, split)
+
+export Kind (..), Header (..), Value (..), Attribute (..), Entry (..), State (..), Step (..)
+export header, start, next
+
+-- | What a unit holds. A type unit's numbers are its signature and the offset of its type within
+-- the unit; a skeleton's and a split unit's is the number that pairs them.
+data Kind
+  | Compilation
+  | Partial
+  | TypeUnit U64 U64
+  | Skeleton U64
+  | SplitCompilation U64
+  | SplitType U64 U64
+
+-- | A unit's header. `at` is where the unit starts in the section, which its entries' offsets are
+-- counted from; `entries` holds the entries; `after` is the position of the next unit.
+data Header = { version: U64, format: Format, address-size: I64, kind: Kind, abbreviations-at: U64, at: I64, entries: Part, after: I64 }
+
+-- | An attribute's value. A signed number is given by its 64 bits.
+data Value
+  | Address U64
+  | Block Part
+  | Data1 U64
+  | Data2 U64
+  | Data4 U64
+  | Data8 U64
+  | Data16 Part
+  | Unsigned U64
+  | Signed U64
+  | Expression Part
+  | Flag Bool
+  | SectionOffset U64
+  | UnitRef U64
+  | InfoRef U64
+  | SignatureRef U64
+  | SupplementaryRef U64
+  | Text Part
+  | InDebugStr U64
+  | InDebugLineStr U64
+  | InSupplementaryStr U64
+  | StrOffsetsIndex U64
+  | AddressIndex U64
+  | LocationListIndex U64
+  | RangeListIndex U64
+
+-- | An attribute: its name, the form its shape gives it, and its value.
+data Attribute = { name: U64, form: U64, value: Value }
+
+-- | An entry. A `tag` of 0 is the null entry that ends a list of children.
+data Entry = { offset: I64, depth: I64, tag: U64, children: Bool, attributes: List Attribute }
+
+-- | Between two entries: the position, and the next entry's depth.
+data State = { at: I64, depth: I64 }
+
+data Step
+  | EntryAt Entry State
+  | End
+  | Fail Error
+
+data GotValue
+  | GotValue Value I64
+  | BadValue Error
+
+-- Header ------------------------------------------------------------------------------
+
+-- | The header of the unit at `p`.
+header: Part -> I64 -> Result Error Header
+header s p = case read-length s p of
+  BadLength e -> Err e
+  GotLength n f q -> case split s q n of
+    BadPart e -> Err e
+    GotPart u end -> case read-uint u q 2 of
+      Bad e -> Err e
+      Got v r ->
+        if eq-u64 v 5 then case read-u8 u r of
+            Bad e -> Err e
+            Got t w -> case read-address-size u w of
+              Bad e -> Err e
+              Got size x -> case read-offset u x f of
+                Bad e -> Err e
+                Got a y -> kinded u y p end v f size a t
+          else if lt-u64 v 2 || gt-u64 v 5 then Err (UnknownVersion v)
+          else case read-offset u r f of
+            Bad e -> Err e
+            Got a w -> case read-address-size u w of
+              Bad e -> Err e
+              Got size x -> kinded u x p end v f size a 1
+
+-- | The rest of the header, which the unit's type `t` decides.
+kinded: Part -> I64 -> I64 -> I64 -> U64 -> Format -> U64 -> U64 -> U64 -> Result Error Header
+kinded u p at end v f size a t =
+  let made = \k q -> Header {
+    version = v, format = f, address-size = wrapping-u64-to-i64 size, kind = k, abbreviations-at = a,
+    at = at, entries = Part { buf = u.buf, from = q, to = u.to, big = u.big }, after = end } in
+  if eq-u64 t 1 then Ok (made Compilation p)
+    else if eq-u64 t 3 then Ok (made Partial p)
+    else if eq-u64 t 4 || eq-u64 t 5 then case read-uint u p 8 of
+      Bad e -> Err e
+      Got id q -> Ok (made (if eq-u64 t 4 then Skeleton id else SplitCompilation id) q)
+    else if eq-u64 t 2 || eq-u64 t 6 then case read-uint u p 8 of
+      Bad e -> Err e
+      Got sig q -> case read-offset u q f of
+        Bad e -> Err e
+        Got o r -> Ok (made (if eq-u64 t 2 then TypeUnit sig o else SplitType sig o) r)
+    else Err (UnknownUnitType t)
+
+-- Entries -----------------------------------------------------------------------------
+
+-- | Before the first entry.
+start: Header -> State
+start h = State { at = (h.entries).from, depth = 0 }
+
+-- | The next entry. The unit's shapes are those of `.debug_abbrev` at `abbreviations-at`.
+next: Header -> Abbreviations -> State -> Step
+next h shapes st =
+  let offset = wrapping-sub-i64 st.at h.at in
+  if st.at >= (h.entries).to then End
+    else case read-uleb h.entries st.at of
+      Bad e -> Fail e
+      Got code q ->
+        if eq-u64 code 0 then EntryAt
+            (Entry { offset = offset, depth = st.depth, tag = 0, children = False, attributes = Nil })
+            (State { at = q, depth = wrapping-sub-i64 st.depth 1 })
+          else case find shapes code of
+            None -> Fail (InvalidAbbreviationCode code)
+            Some a -> case attributes h a.specs q [] of
+              Err e -> Fail e
+              Ok (xs, r) -> EntryAt
+                (Entry { offset = offset, depth = st.depth, tag = a.tag, children = a.children, attributes = xs })
+                (State { at = r, depth = if a.children then wrapping-add-i64 st.depth 1 else st.depth })
+
+attributes: Header -> List Spec -> I64 -> List Attribute -> Result Error (List Attribute, I64)
+attributes h specs p acc = case specs of
+  Nil -> Ok (list/reverse acc, p)
+  Cons x rest -> case value h (h.entries).to p x x.form of
+    BadValue e -> Err e
+    GotValue v q -> attributes h rest q (Attribute { name = x.name, form = x.form, value = v } : acc)
+
+-- Values ------------------------------------------------------------------------------
+
+-- | The value at `p` in the form `form`. An indirect form is read from the data, and may be
+-- indirect again.
+#[decreases(n - p)]
+value: Header -> I64 -> I64 -> Spec -> U64 -> GotValue
+value h n p x form =
+  if eq-u64 form 22 then case read-uleb16 h.entries p of
+      Bad e -> BadValue e
+      Got inner q -> if p < n && p < q then value h n q x inner else BadValue (UnknownForm form)
+    else direct h p x form
+
+direct: Header -> I64 -> Spec -> U64 -> GotValue
+direct h p x form =
+  let s = h.entries in
+  case wrapping-u64-to-i64 form of
+    1 -> number Address (read-address s p h.address-size)
+    3 -> sized Block s (read-uint s p 2)
+    4 -> sized Block s (read-uint s p 4)
+    5 -> number Data2 (read-uint s p 2)
+    6 -> number (if is-32 h.format && names-section h.version x.name then SectionOffset else Data4) (read-uint s p 4)
+    7 -> number (if is-32 h.format then Data8 else if names-section h.version x.name then SectionOffset else Data8) (read-uint s p 8)
+    8 -> part Text (read-string s p)
+    9 -> sized Block s (read-uleb s p)
+    10 -> sized Block s (read-u8 s p)
+    11 -> number Data1 (read-u8 s p)
+    12 -> number (\v -> Flag (if eq-u64 v 0 then False else True)) (read-u8 s p)
+    13 -> number Signed (read-sleb s p)
+    14 -> number InDebugStr (read-offset s p h.format)
+    15 -> number Unsigned (read-uleb s p)
+    16 -> number InfoRef (if eq-u64 h.version 2 then read-address s p h.address-size else read-offset s p h.format)
+    17 -> number UnitRef (read-u8 s p)
+    18 -> number UnitRef (read-uint s p 2)
+    19 -> number UnitRef (read-uint s p 4)
+    20 -> number UnitRef (read-uint s p 8)
+    21 -> number UnitRef (read-uleb s p)
+    23 -> number SectionOffset (read-offset s p h.format)
+    24 -> sized Expression s (read-uleb s p)
+    25 -> GotValue (Flag True) p
+    26 -> number StrOffsetsIndex (read-uleb s p)
+    27 -> number AddressIndex (read-uleb s p)
+    28 -> number SupplementaryRef (read-uint s p 4)
+    29 -> number InSupplementaryStr (read-offset s p h.format)
+    30 -> part Data16 (split s p 16)
+    31 -> number InDebugLineStr (read-offset s p h.format)
+    32 -> number SignatureRef (read-uint s p 8)
+    33 -> case x.constant of
+      None -> BadValue InvalidImplicitConst
+      Some v -> GotValue (Signed v) p
+    34 -> number LocationListIndex (read-uleb s p)
+    35 -> number RangeListIndex (read-uleb s p)
+    36 -> number SupplementaryRef (read-uint s p 8)
+    37 -> number StrOffsetsIndex (read-u8 s p)
+    38 -> number StrOffsetsIndex (read-uint s p 2)
+    39 -> number StrOffsetsIndex (read-uint s p 3)
+    40 -> number StrOffsetsIndex (read-uint s p 4)
+    41 -> number AddressIndex (read-u8 s p)
+    42 -> number AddressIndex (read-uint s p 2)
+    43 -> number AddressIndex (read-uint s p 3)
+    44 -> number AddressIndex (read-uint s p 4)
+    7937 -> number AddressIndex (read-uleb s p)
+    7938 -> number StrOffsetsIndex (read-uleb s p)
+    7968 -> number SupplementaryRef (read-offset s p h.format)
+    7969 -> number InSupplementaryStr (read-offset s p h.format)
+    _ -> BadValue (UnknownForm form)
+
+number: (U64 -> Value) -> Got -> GotValue
+number made g = case g of
+  Bad e -> BadValue e
+  Got v q -> GotValue (made v) q
+
+part: (Part -> Value) -> GotPart -> GotValue
+part made g = case g of
+  BadPart e -> BadValue e
+  GotPart b q -> GotValue (made b) q
+
+-- | Bytes after their length.
+sized: (Part -> Value) -> Part -> Got -> GotValue
+sized made s g = case g of
+  Bad e -> BadValue e
+  Got n q -> part made (split s q n)
+
+is-32: Format -> Bool
+is-32 f = case f of
+  Dwarf32 -> True
+  Dwarf64 -> False
+
+-- | Whether a plain number in this attribute is an offset into another section, as it was before
+-- version 4 gave such offsets a form.
+names-section: U64 -> U64 -> Bool
+names-section version name = case wrapping-u64-to-i64 name of
+  2 -> True
+  16 -> True
+  25 -> True
+  42 -> True
+  44 -> True
+  56 -> lt-u64 version 4
+  64 -> True
+  67 -> True
+  70 -> True
+  72 -> True
+  74 -> True
+  77 -> True
+  85 -> True
+  121 -> True
+  _ -> False
