@@ -16,7 +16,7 @@ agrees with three other readers** (conformance/verdict.txt): 2.8 million lines o
 builds of a sample, a Rust program and 9,000 damaged copies, and on the samples 4,354 rows, 3,272 entries and
 926 names and addresses with GNU readelf and llvm-dwarfdump. **Its claims are
 proved** (below), for the compiler and options proofs/result.json names. The search for an address's source line
-compiles and is covered by those proofs, but its tests have not run. The functions for Rust and Python are written
+is covered by those proofs and passes its tests by hand, and no other reader has judged it. The functions for Rust and Python are written
 and have never been compiled.
 
 ## Scope
@@ -24,7 +24,7 @@ and have never been compiled.
 | Part | What is read | State |
 | --- | --- | --- |
 | `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row | Agrees with three other readers |
-| | The row that covers an address | Compiles; not tested yet |
+| | The row that covers an address | Tested by hand |
 | `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Agrees with three other readers |
 | `.debug_str`, `.debug_line_str` | The names of a line table's files and directories | Agrees with three other readers |
 | `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses an entry refers to, numbered ones by the unit's own bases | Agrees with three other readers |
