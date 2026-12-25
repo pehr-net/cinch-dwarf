@@ -171,8 +171,8 @@ direct h p x form =
     3 -> sized Block s (read-uint s p 2)
     4 -> sized Block s (read-uint s p 4)
     5 -> number Data2 (read-uint s p 2)
-    6 -> number (if is-32 h.format && names-section x.name then SectionOffset else Data4) (read-uint s p 4)
-    7 -> number (if is-32 h.format then Data8 else if names-section x.name then SectionOffset else Data8) (read-uint s p 8)
+    6 -> number (if is-short h.format && names-section x.name then SectionOffset else Data4) (read-uint s p 4)
+    7 -> number (if is-short h.format then Data8 else if names-section x.name then SectionOffset else Data8) (read-uint s p 8)
     8 -> part Text (read-string s p)
     9 -> sized Block s (read-uleb s p)
     10 -> sized Block s (read-u8 s p)
@@ -233,8 +233,8 @@ sized made s g = case g of
   Bad e -> BadValue e
   Got n q -> part made (split s q n)
 
-is-32: Format -> Bool
-is-32 f = case f of
+is-short: Format -> Bool
+is-short f = case f of
   Dwarf32 -> True
   Dwarf64 -> False
 
