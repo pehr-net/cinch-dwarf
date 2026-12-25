@@ -120,6 +120,38 @@ These tools are not asked about other attributes' values or damaged data. For da
 the only judge, and agreement there proves only agreement. Big-endian data and 4-byte addresses are not
 reached.
 
+## How much of gimli is here
+
+<!-- coverage:begin -->
+Counted by feature, so roughly, against the Rust crate gimli 0.34.1, and pyelftools at 52ce43518 where its DWARF part has more: 66 public features, of which 38 are planned here.
+
+| | of all features | of the planned ones |
+|---|---|---|
+| Code | 27% (18 of 66) | 47% (18 of 38) |
+| Tests | 22% (15 of 66) | 39% (15 of 38) |
+| Proved safe | 27% (18 of 66) | 47% (18 of 38) |
+| Proved right | 0% (0 of 66) | 0% (0 of 38) |
+
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+
+**Not written yet:** `Sections loaded by name into one value`, `A supplementary file, for data shared between programs`, `.debug_abbrev: tables kept and shared between units`, `.debug_types: type units of version 4`, `Entries: the next one beside this, skipping its children`, `Entries: walked as a tree`, `Entries: an attribute found by its name`, `Attributes: the value by the attribute's own meaning, such as a language or an encoding`, `Attributes: read as a number or an expression whatever the form`, `Attributes: skipped unread`, `.debug_addr: its tables listed`, `Line tables: the instructions one by one`, `Line tables: files that an instruction defines`, `Line tables: sequences listed, and one resumed`, `Constants as their names in the standard, and the reverse`, `pyelftools: a unit found by an offset within it`, `pyelftools: a type unit found by its signature`, `pyelftools: the entry a reference attribute names`, `pyelftools: an entry's parent, and its path of names`.
+
+**Partly written, and counted as not written:**
+
+- `Strings an attribute refers to by number: .debug_str_offsets`: a split file's, which give no base
+
+**Left out on purpose:**
+
+- `Numbers in LEB128: written`, `Writing: units and entries`, `Writing: strings`, `Writing: line tables`, `Writing: range and location lists`, `Writing: expressions`, `Writing: frame tables`, `Writing: what was read, converted`: this port reads only
+- `Relocations applied while reading`: sections of relocatable files are left out
+- `.debug_info: headers of version 2 and 3 units`: only an old compiler writes them, or one asked for old data
+- `The code ranges of a unit or an entry`, `Range lists: .debug_ranges and .debug_rnglists`, `Location lists: .debug_loc and .debug_loclists`, `Expressions: their operations read`, `Expressions: evaluated`, `.debug_aranges: which unit covers an address`, `.debug_pubnames and .debug_pubtypes`, `.debug_names: the name index of version 5`, `.debug_macinfo and .debug_macro`: outside this port, which reads line tables, entries and the strings and addresses they refer to
+- `Split DWARF: a .dwo file's units with their parent's`, `Split DWARF packages: .debug_cu_index and .debug_tu_index`: outside this port: a program and its split files are not put together here
+- `Unwinding: .debug_frame and .eh_frame entries`, `Unwinding: the search table of .eh_frame_hdr`, `Unwinding: rows of register rules`, `Unwinding: registers named, for nine processors`: unwinding is a library of its own, and nothing here needs it
+- `Case folding for name lookup`: it serves .debug_names, which is left out
+- `pyelftools: descriptions of values as readelf words them`, `pyelftools: a C++ type written out from its entry`: it is for printing, and gimli has none
+<!-- coverage:end -->
+
 ## Speed
 
 No speed has been measured yet. Nothing here says how this library compares with gimli or any other reader.
