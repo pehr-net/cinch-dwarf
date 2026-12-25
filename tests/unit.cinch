@@ -57,6 +57,7 @@ unit-tests _ = [
     expect-text "unit" (entries-of unit shapes) "12/0/17 37=text 13 19=42 16=at 0 19/1/36 3=str 7 24/1/0 end"
   ],
   outcome "a unit refused" [
+    expect-text "a unit of version 3" (entries-of "0700000003000000000008" shapes) "UnknownVersion(3)",
     expect-text "a code with no shape" (entries-of unit "00") "InvalidAbbreviationCode(1)",
     expect-text "a code twice" (entries-of unit "01110000000111000000") "DuplicateAbbreviationCode(1)",
     expect-text "a shape with no tag" (entries-of unit "0100") "AbbreviationTagZero",

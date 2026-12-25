@@ -10,7 +10,7 @@
     "ported-from",
     "reference"
    ],
-   "stable": "^(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "stable": "^v?(\\d+)\\.(\\d+)\\.(\\d+)$",
    "note": "taken under Apache-2.0",
    "modules": {
     "dwarf/error.cinch": [

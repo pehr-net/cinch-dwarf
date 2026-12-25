@@ -2,7 +2,8 @@
 -- depth in the tree and its attributes' values as stored.
 --
 -- `header` reads one unit's header; `start` and `next` then give its entries one at a time.
--- An offset into another section, or an index into one, stays that number here.
+-- An offset into another section, or an index into one, stays that number here. Versions 4 and 5 are
+-- read; a unit of version 2 or 3 is refused by its version.
 --
 -- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/unit.rs.
 
@@ -93,7 +94,7 @@ header s p = case read-length s p of
               Got size x -> case read-offset u x f of
                 Bad e -> Err e
                 Got a y -> kinded u y p end v f size a t
-          else if lt-u64 v 2 || gt-u64 v 5 then Err (UnknownVersion v)
+          else if lt-u64 v 4 || gt-u64 v 5 then Err (UnknownVersion v)
           else case read-offset u r f of
             Bad e -> Err e
             Got a w -> case read-address-size u w of
@@ -170,8 +171,8 @@ direct h p x form =
     3 -> sized Block s (read-uint s p 2)
     4 -> sized Block s (read-uint s p 4)
     5 -> number Data2 (read-uint s p 2)
-    6 -> number (if is-32 h.format && names-section h.version x.name then SectionOffset else Data4) (read-uint s p 4)
-    7 -> number (if is-32 h.format then Data8 else if names-section h.version x.name then SectionOffset else Data8) (read-uint s p 8)
+    6 -> number (if is-32 h.format && names-section x.name then SectionOffset else Data4) (read-uint s p 4)
+    7 -> number (if is-32 h.format then Data8 else if names-section x.name then SectionOffset else Data8) (read-uint s p 8)
     8 -> part Text (read-string s p)
     9 -> sized Block s (read-uleb s p)
     10 -> sized Block s (read-u8 s p)
@@ -180,7 +181,7 @@ direct h p x form =
     13 -> number Signed (read-sleb s p)
     14 -> number InDebugStr (read-offset s p h.format)
     15 -> number Unsigned (read-uleb s p)
-    16 -> number InfoRef (if eq-u64 h.version 2 then read-address s p h.address-size else read-offset s p h.format)
+    16 -> number InfoRef (read-offset s p h.format)
     17 -> number UnitRef (read-u8 s p)
     18 -> number UnitRef (read-uint s p 2)
     19 -> number UnitRef (read-uint s p 4)
@@ -239,14 +240,13 @@ is-32 f = case f of
 
 -- | Whether a plain number in this attribute is an offset into another section, as it was before
 -- version 4 gave such offsets a form.
-names-section: U64 -> U64 -> Bool
-names-section version name = case wrapping-u64-to-i64 name of
+names-section: U64 -> Bool
+names-section name = case wrapping-u64-to-i64 name of
   2 -> True
   16 -> True
   25 -> True
   42 -> True
   44 -> True
-  56 -> lt-u64 version 4
   64 -> True
   67 -> True
   70 -> True

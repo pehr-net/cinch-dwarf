@@ -1,7 +1,8 @@
 //! What gimli reads in a directory of raw sections (`line`, `abbrev`, `info`), written as
-//! testee.cinch writes it: every line table, then every unit with its entries.
+//! testee.cinch writes it: every line table, then every unit with its entries. gimli reads units of
+//! versions 2 and 3 and this library refuses them, so this program refuses them too.
 
-use gimli::{AttributeValue as V, DebugAbbrev, DebugInfo, DebugLine, DebugLineOffset, EndianSlice, Format, RunTimeEndian, UnitType};
+use gimli::{AttributeValue as V, DebugAbbrev, DebugInfo, DebugLine, DebugLineOffset, EndianSlice, Format, Reader, RunTimeEndian, UnitType};
 use std::fmt::Write as _;
 use std::io::Write as _;
 
@@ -91,16 +92,26 @@ fn lines(section: &[u8], order: RunTimeEndian, out: &mut String) {
     }
 }
 
-fn units(info: &[u8], abbrev: &[u8], order: RunTimeEndian, out: &mut String) {
-    let info = DebugInfo::new(info, order);
+/// The version of the unit at `at`, when the unit's length holds one and fits the section.
+fn version(section: &[u8], at: usize, order: RunTimeEndian) -> Option<u16> {
+    let mut r = EndianSlice::new(section.get(at..)?, order);
+    let (length, _) = r.read_initial_length().ok()?;
+    r.split(length).ok()?.read_u16().ok()
+}
+
+fn units(section: &[u8], abbrev: &[u8], order: RunTimeEndian, out: &mut String) {
+    let info = DebugInfo::new(section, order);
     let shapes = DebugAbbrev::new(abbrev, order);
     let mut units = info.units();
+    let mut at = 0;
     loop {
+        if let Some(v @ 2..=3) = version(section, at, order) { let _ = writeln!(out, "unit UnknownVersion({v})"); return; }
         let h = match units.next() {
             Ok(Some(h)) => h,
             Ok(None) => return,
             Err(e) => { let _ = writeln!(out, "unit {}", error(e)); return; }
         };
+        at += h.length_including_self();
         let kind = match h.type_() {
             UnitType::Compilation => "compile".to_string(),
             UnitType::Partial => "partial".to_string(),
