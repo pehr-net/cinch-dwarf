@@ -18,6 +18,7 @@
   "conformance/reference/Cargo.lock",
   "conformance/reference/src",
   "compare.cinch",
+  "bench/checks.json",
   "bench/compare.py",
   "bench/input.py",
   "bench/pyreader.py",
