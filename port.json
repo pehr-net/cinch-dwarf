@@ -192,7 +192,8 @@
     "relied_on_by": [
      "parser/no-fault"
     ],
-    "tested": "nothing past what conformance reads"
+    "tested": "nothing",
+    "note": "conformance reads no table with many columns"
    },
    "platform": {
     "assumed": "64-bit Linux",
