@@ -114,6 +114,10 @@ These tools are not asked about other attributes' values or damaged data. For da
 the only judge, and agreement there proves only agreement. Big-endian data and 4-byte addresses are not
 reached.
 
+## Speed
+
+No speed has been measured yet. Nothing here says how this library compares with gimli or any other reader.
+
 ## Friction met
 
 What slowed the port, by number in the Cinch Patch Series' friction log
