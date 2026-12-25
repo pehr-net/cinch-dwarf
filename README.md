@@ -10,10 +10,10 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 ## Status
 
-**Two crashes found on 2026-12-25 are fixed here.** Up to 60292c2, `find-line` stopped the calling program on a valid
+**Two crashes found on 2026-12-25 are fixed.** Before that, `find-line` stopped the calling program on a valid
 line table of very many rows (about 21,700 on a 2 MiB stack, 87,200 on 8 MiB), and `check-units` on very many
 abbreviations (about 18,600 on 2 MiB). Both now pass cases of a million bytes, called from Rust and Python (52 of 52
-cases). The comparison and the proofs below are still the earlier version's, and have to be run again.
+cases), and the comparison and the proofs below were run again on the repaired version.
 
 As of 2026-12-25 the readers of line tables, abbreviations, units and the strings and addresses an entry
 refers to compile with the pinned Cinch and pass their tests by hand. **What it reads
@@ -23,7 +23,7 @@ builds of a sample, a Rust program and 9,000 damaged copies, and on the samples 
 proved** (below), for the compiler and options proofs/result.json names. The search for an address's source line
 is covered by those proofs, and for each of 20,678 addresses in the samples it gives the file, line and column that
 llvm-symbolizer gives, or none where that gives none. **Called from Rust and from
-Python**, installed as a wheel and as a crate, it gave the right answer on 41 of 41 cases and leaked nothing.
+Python**, installed as a wheel and as a crate, it gives the right answer on 52 of 52 cases and leaks nothing.
 
 ## Scope
 
@@ -68,7 +68,7 @@ each to its file. No text of the DWARF standard is copied.
 
 `cinch-dwarf.cinch` exports three functions: `find_line`, `check_lines` and `check_units`
 ([docs/package-readme.md](docs/package-readme.md)). The wheel is 350 KB and the
-crate 415 KB, neither published. The 41 cases that pass from both languages are in `conformance/routes`, with the
+crate 415 KB, neither published. The 52 cases that pass from both languages are in `conformance/routes`, with the
 run's result: sections of one C program that GCC built, with the lines GNU
 `readelf` and `addr2line` give for its addresses, and an input written by hand for each refusal code.
 
