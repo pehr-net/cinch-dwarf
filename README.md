@@ -34,7 +34,7 @@ Tables of versions 2 and 3 are read though units of those versions are not, beca
 them beside newer units.
 
 Every module follows gimli's source, its error names included ([NOTICE](NOTICE)); upstream.json maps
-each to its file. The DWARF standard was consulted through gimli and through no copied text or table.
+each to its file. No text of the DWARF standard is copied.
 
 ## Differences from gimli
 
