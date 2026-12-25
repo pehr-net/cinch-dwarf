@@ -1,0 +1,54 @@
+-- | The source line of each address asked about, a line each: `PATH:LINE:COLUMN`, `none` where no row
+-- covers the address, `elsewhere` for a name in a section not given, or `refused` and why. The one
+-- argument is a directory of raw little-endian sections (`line`, `line_str`, `str`) with a file
+-- `asked`, the addresses as 8 bytes each. conformance/judge.py holds the answers against
+-- llvm-symbolizer's.
+
+import conformance/say (section)
+import data/core (Cons, List, Nil, Ok)
+import data/machine (wrapping-add-i64)
+import data/string (String)
+import data/string as string
+import dwarf/error (Error, error-text)
+import dwarf/locate as locate
+import dwarf/read (Bad, Got, Part, part-of, read-uint)
+import effect/process (args)
+
+line-end: Bytes
+line-end = string/to-bytes "\n"
+
+refused: Error -> Bytes
+refused e = string/to-bytes (string/concat "refused " (error-text e))
+
+answer: Part -> Part -> Part -> U64 -> Bytes
+answer lines line-strings strings a = case locate/find-row lines 8 a of
+  locate/Nowhere -> string/to-bytes "none"
+  locate/Refused e -> refused e
+  locate/Place h r -> case locate/describe line-strings strings h r of
+    locate/Elsewhere -> string/to-bytes "elsewhere"
+    locate/BadText e -> refused e
+    locate/Text b -> b
+
+#[decreases(n - p)]
+each: Part -> Part -> Part -> Part -> I64 -> I64 -> [IO] Int
+each lines line-strings strings asked n p =
+  if p < n then case read-uint asked p 8 of
+      Bad _ -> 1
+      Got a _ -> do
+        _ <- ioWrite (answer lines line-strings strings a)
+        _ <- ioWrite line-end
+        each lines line-strings strings asked n (wrapping-add-i64 p 8)
+    else 0
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok (Cons dir _) -> do
+      l <- section dir "line"
+      line-strings <- section dir "line_str"
+      strings <- section dir "str"
+      a <- section dir "asked"
+      let asked = part-of a False
+      each (part-of l False) (part-of line-strings False) (part-of strings False) asked asked.to 0
+    _ -> 2

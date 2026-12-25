@@ -6,6 +6,7 @@
   "main.cinch",
   "testee.cinch",
   "testee-lines.cinch",
+  "testee-locate.cinch",
   "conformance/say.cinch",
   "steps",
   "dwarf",
@@ -333,7 +334,7 @@
    ]
   },
   "conformance": {
-   "help": "this library and gimli on the same sections, and the samples also by readelf and llvm-dwarfdump; the verdict into conformance/verdict.txt; argument: the optimisation level (2)",
+   "help": "this library and gimli on the same sections, and the samples also by readelf, llvm-dwarfdump and llvm-symbolizer; the verdict into conformance/verdict.txt; argument: the optimisation level (2)",
    "sandbox": "build",
    "script": "steps/conformance.sh",
    "bring_back": [

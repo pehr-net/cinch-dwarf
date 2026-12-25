@@ -1,18 +1,20 @@
 """Judge this library by gimli on the same DWARF sections (README, "Conformance").
 
-    judge.py TESTEE REFERENCE WORK RESULT [lines]
+    judge.py TESTEE LOCATE REFERENCE WORK RESULT [lines]
 
 builds conformance/samples with every C compiler here, in every DWARF version and format it writes,
 takes the sections out of the linked programs, and compares the two programs' whole output: on each
 sample, on the reference program's own sections, and on copies of the small samples with bytes
 changed or cut off. Then it judges this library's reading of each sample by GNU readelf and by
-llvm-dwarfdump, which share no code with gimli. An answer that the reference program marks as not
+llvm-dwarfdump, which share no code with gimli, and the source line it gives for every address of a
+sample (LOCATE, testee-locate.cinch) by llvm-symbolizer. An answer that the reference program marks as not
 gimli's is counted apart and in no judge's total. The counts go to RESULT. With `lines`
 only line tables are asked about, and RESULT is not written. Exit 1 on any difference, or when too little
 was compared.
 """
 import datetime
 import json
+import os
 import random
 import re
 import shutil
@@ -110,6 +112,56 @@ def read_by_llvm(tool, program):
     return rows, entries, referred
 
 
+def llvm_tool(name):
+    return next((t for t in (name, *(f'{name}-{v}' for v in range(30, 13, -1))) if shutil.which(t)), None)
+
+
+def addresses_of(text):
+    """Every address our rows cover, and two on each side of every sequence."""
+    asked, first = set(), None
+    for address, *_, flags in read_by_us(text)[0]:
+        first = address if first is None else first
+        if 'end_sequence' in flags:
+            asked |= set(range(max(first - 2, 0), address + 2))
+            first = None
+    return sorted(asked)
+
+
+def located(locate, programs, samples, answers, folder):
+    """The source line of every address of each sample, ours against llvm-symbolizer's. Returns the
+    differences and the names of the samples that have one."""
+    tool = llvm_tool('llvm-symbolizer')
+    if not tool:
+        return ['llvm-symbolizer is needed, for the search by address'], set(programs)
+    print(f'{tool}:', next(ln.strip() for ln in said(tool, '--version') if re.search(r'\d+\.\d+', ln)))
+    differ, told, asked_of, found, nowhere = [], set(), 0, 0, 0
+    for name, program in programs.items():
+        asked = addresses_of(answers[name])
+        for part in SECTIONS.values():
+            (folder / part).write_bytes(samples[name].get(part, b''))
+        (folder / 'asked').write_bytes(struct.pack(f'<{len(asked)}Q', *asked))
+        r = subprocess.run([locate, folder], capture_output=True, timeout=600)
+        ours = r.stdout.decode().splitlines() if r.returncode == 0 else [f'exit {r.returncode}']
+        r = subprocess.run([tool, f'--obj={program}', '--functions=none', '--no-inlines'], text=True, capture_output=True,
+                           input=''.join(f'{a:#x}\n' for a in asked), timeout=600)
+        theirs = r.stdout.split()
+        if r.returncode or not len(ours) == len(theirs) == len(asked) or not asked:
+            differ.append(f'{name}, lines: {len(asked)} addresses, ours {len(ours)}, {tool} {len(theirs)}, exit {r.returncode} {r.stderr[:200]}')
+            told.add(name)
+            continue
+        for a, x, y in zip(asked, ours, theirs):
+            # A table before version 5 may leave a path relative to a directory that only the unit names.
+            same = y.startswith('??') if x == 'none' else x == y or not os.path.isabs(x) and y.endswith('/' + x)
+            asked_of, found, nowhere = asked_of + 1, found + (x != 'none'), nowhere + (x == 'none')
+            if not same:
+                differ.append(f'{name}, line of {a:#x}: ours {x}, {tool} {y}')
+                told.add(name)
+    print(f'the source line of {asked_of} addresses asked of both: {found} have one and {nowhere} have none')
+    if not found or not nowhere:
+        differ.append('too little compared: addresses with a line and addresses without one are needed')
+    return differ, told
+
+
 FLAG_NAMES = ('is_stmt', 'basic_block', 'end_sequence', 'prologue_end', 'epilogue_begin')
 
 
@@ -137,7 +189,7 @@ def read_by_us(text):
 def independently(programs, answers, only_lines):
     """Our answers on the samples against the two dump tools'. The tools name a tag and we number it,
     so a name must always meet the same number. Returns the differences."""
-    llvm = next((t for t in ('llvm-dwarfdump', *(f'llvm-dwarfdump-{v}' for v in range(30, 13, -1))) if shutil.which(t)), None)
+    llvm = llvm_tool('llvm-dwarfdump')
     if not llvm or not shutil.which('readelf'):
         return ['readelf and llvm-dwarfdump are both needed, the second for columns, files and flags']
     for tool in ('readelf', llvm):
@@ -180,7 +232,7 @@ def independently(programs, answers, only_lines):
 
 
 def main():
-    testee, reference, work, result, *only = sys.argv[1:]
+    testee, locate, reference, work, result, *only = sys.argv[1:]
     if only not in ([], ['lines']):
         sys.exit(__doc__)
     work = Path(work)
@@ -239,6 +291,8 @@ def main():
           f'{own_wrong.total()} of them not refused so;', ', '.join(f'{n} {kind}' for kind, n in sorted(own.items())))
     wrong = independently(programs, answers, bool(only))
     print(f'{len(wrong)} differ from the dump tools')
+    misplaced, strayed = located(locate, programs, samples, answers, folder)
+    print(f'{len(misplaced)} differ from llvm-symbolizer')
     if not only:
         def count(bad, total):
             return {'passed': total - bad, 'total': total}
@@ -246,13 +300,15 @@ def main():
         apart = [name for name in programs if any(d.startswith((name + ',', name + ':')) for d in wrong)]
         Path(result).write_text(json.dumps({
             'suite': 'the DWARF sections of a C sample built every way the compilers here can, of a Rust program, and of damaged copies, read whole and held '
-                     'against gimli 0.34.1, which this port follows; the undamaged samples also against GNU readelf and llvm-dwarfdump',
+                     'against gimli 0.34.1, which this port follows; the undamaged samples also against GNU readelf, llvm-dwarfdump and llvm-symbolizer',
             **count(len(told), len(questions)), 'date': datetime.datetime.now(datetime.UTC).date().isoformat(),
+            'port_commit': os.environ.get('PORT_COMMIT'),
             'sections': {'gimli, undamaged': count(sum(n in told for n, _, d in questions if not d), len(questions) - len(samples) * DAMAGED),
                          'gimli, damaged copies': count(sum(n in told for n, _, d in questions if d), len(samples) * DAMAGED),
                          'readelf and llvm-dwarfdump': count(len(apart) if apart or not wrong else len(programs), len(programs)),
+                         'llvm-symbolizer, the line of every address': count(len(strayed), len(programs)),
                          'refused by this library\'s own rule, no judge asked, not in the total': count(own_wrong.total(), own.total())}}, indent=1) + '\n')
-    differ += wrong
+    differ += wrong + misplaced
     if own_wrong.total():
         differ.append(f'refusals of our own rule not made: {dict(+own_wrong)}')
     for d in differ[:20]:
