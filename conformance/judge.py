@@ -1,14 +1,17 @@
 """Judge this library by gimli on the same DWARF sections (README, "Conformance").
 
-    judge.py TESTEE REFERENCE WORK [lines]
+    judge.py TESTEE REFERENCE WORK RESULT [lines]
 
 builds conformance/samples with every C compiler here, in every DWARF version and format it writes,
 takes the sections out of the linked programs, and compares the two programs' whole output: on each
 sample, on the reference program's own sections, and on copies of the small samples with bytes
 changed or cut off. Then it judges this library's reading of each sample by GNU readelf and by
-llvm-dwarfdump, which share no code with gimli. With `lines` only line tables are asked about. Exit 1 on any difference, or when too little was
-compared.
+llvm-dwarfdump, which share no code with gimli. The counts go to RESULT. With `lines`
+only line tables are asked about, and RESULT is not written. Exit 1 on any difference, or when too little
+was compared.
 """
+import datetime
+import json
 import random
 import re
 import shutil
@@ -158,7 +161,7 @@ def independently(programs, answers, only_lines):
 
 
 def main():
-    testee, reference, work, *only = sys.argv[1:]
+    testee, reference, work, result, *only = sys.argv[1:]
     if only not in ([], ['lines']):
         sys.exit(__doc__)
     work = Path(work)
@@ -216,6 +219,18 @@ def main():
     print(f'{len(differ)} differ from gimli')
     wrong = independently(programs, answers, bool(only))
     print(f'{len(wrong)} differ from the dump tools')
+    if not only:
+        def count(bad, total):
+            return {'passed': total - bad, 'total': total}
+        told = [name for name, *_ in questions if any(d.startswith(name + ':') for d in differ)]
+        apart = [name for name in programs if any(d.startswith((name + ',', name + ':')) for d in wrong)]
+        Path(result).write_text(json.dumps({
+            'suite': 'the DWARF sections of a C sample built every way the compilers here can, of a Rust program, and of damaged copies, read whole and held '
+                     'against gimli 0.34.1, which this port follows; the undamaged samples also against GNU readelf and llvm-dwarfdump',
+            **count(len(told), len(questions)), 'date': datetime.datetime.now(datetime.UTC).date().isoformat(),
+            'sections': {'gimli, undamaged': count(sum(n in told for n, _, d in questions if not d), len(questions) - len(samples) * DAMAGED),
+                         'gimli, damaged copies': count(sum(n in told for n, _, d in questions if d), len(samples) * DAMAGED),
+                         'readelf and llvm-dwarfdump': count(len(apart) if apart or not wrong else len(programs), len(programs))}}, indent=1) + '\n')
     differ += wrong
     for d in differ[:20]:
         print('DIFFERS', d[:400])

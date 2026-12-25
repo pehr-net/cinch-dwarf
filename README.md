@@ -11,10 +11,10 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 ## Status
 
 As of 2026-12-25 the readers of line tables, abbreviations, units and the strings and addresses an entry
-refers to compile with the pinned Cinch and pass their tests by hand. **The line table agrees with three other readers**: 419,245
-lines of answers with gimli's, on 30 samples, a Rust program and 9,000 damaged copies, and 4,354 rows with GNU
-readelf and llvm-dwarfdump, in tables of versions 2 to 5 (conformance/verdict-lines.txt). **Nothing else has
-been compared, and no claim has been checked.** Written and never compiled: the search for an address's source line, the functions for Rust and Python, and the claims to prove with the false
+refers to compile with the pinned Cinch and pass their tests by hand. **What it reads
+agrees with three other readers** (conformance/verdict.txt): 2,814,388 lines of answers with gimli's, on 30
+builds of a sample, a Rust program and 9,000 damaged copies, and on the samples 4,354 rows, 3,272 entries and
+926 names and addresses with GNU readelf and llvm-dwarfdump. **No claim has been checked.** Written and never compiled: the search for an address's source line, the functions for Rust and Python, and the claims to prove with the false
 programs that must be refused. Do not depend on this library yet.
 
 ## Scope
@@ -23,9 +23,9 @@ programs that must be refused. Do not depend on this library yet.
 | --- | --- | --- |
 | `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row | Agrees with three other readers |
 | | The row that covers an address | Written, never compiled |
-| `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Compiles; tests by hand pass |
+| `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Agrees with three other readers |
 | `.debug_str`, `.debug_line_str` | The names of a line table's files and directories | Written, never compiled |
-| `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses an entry refers to, numbered ones by the unit's own bases | Compiles; tests by hand pass |
+| `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses an entry refers to, numbered ones by the unit's own bases | Agrees with three other readers |
 | 32-bit and 64-bit DWARF, either byte order, addresses of 1, 2, 4 and 8 bytes | | In the readers |
 | Units of versions 2 and 3 | Nothing: refused by their version, though line tables of versions 2 and 3 are read (below) | Left out |
 | Location and range lists, expressions evaluated, unwinding, `.debug_names`, split DWARF packages, `.debug_types`, writing | Nothing | Left out |
@@ -70,7 +70,7 @@ share one abbreviation table each read it again.
 
 ## Conformance
 
-Run for line tables only (`conformance-lines`), with no differences. There is no official DWARF test suite that
+Run on 2026-12-25 with no differences. There is no official DWARF test suite that
 we know of. The step `conformance` builds one C
 file with every C compiler on the machine, in DWARF 2 to 5, 32-bit and 64-bit, at two optimisation
 levels, and asks three judges about it:
