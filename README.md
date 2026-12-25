@@ -10,8 +10,9 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 ## Status
 
-As of 2026-12-25 **nothing here has been compiled, tested or proved.** The line table, abbreviation
-and unit readers are written, and so are the search for an address's source line, the functions for Rust
+As of 2026-12-25 **one module works so far:** `dwarf/read`, the numbers, strings and ranges the rest is
+built on, compiles with the pinned Cinch and passes its tests by hand. **Nothing else has been compiled,
+and no claim has been checked.** The line table, abbreviation and unit readers are written, and so are the search for an address's source line, the functions for Rust
 and Python, tests by hand, the comparisons with gimli, `readelf` and `llvm-dwarfdump`, and the claims
 to prove with the false programs that must be refused. Until a build has passed, do not depend on this
 library.
