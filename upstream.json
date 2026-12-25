@@ -11,7 +11,7 @@
     "reference"
    ],
    "stable": "^v?(\\d+)\\.(\\d+)\\.(\\d+)$",
-   "note": "taken under Apache-2.0",
+   "note": "taken under Apache-2.0. dwarf/locate.cinch is not mapped: it is this library's own, and gimli has no counterpart",
    "modules": {
     "dwarf/error.cinch": [
      "src/read/mod.rs"

@@ -1,12 +1,12 @@
 """Judge this library by gimli on the same DWARF sections (README, "Conformance").
 
-    judge.py TESTEE REFERENCE WORK
+    judge.py TESTEE REFERENCE WORK [lines]
 
 builds conformance/samples with every C compiler here, in every DWARF version and format it writes,
 takes the sections out of the linked programs, and compares the two programs' whole output: on each
 sample, on the reference program's own sections, and on copies of the small samples with bytes
 changed or cut off. Then it judges this library's reading of each sample by GNU readelf and by
-llvm-dwarfdump, which share no code with gimli. Exit 1 on any difference, or when too little was
+llvm-dwarfdump, which share no code with gimli. With `lines` only line tables are asked about. Exit 1 on any difference, or when too little was
 compared.
 """
 import random
@@ -102,10 +102,14 @@ def read_by_us(text):
     return rows, [tuple(e) for e in entries]
 
 
-def independently(programs, answers):
+def independently(programs, answers, only_lines):
     """Our answers on the samples against the two dump tools'. The tools name a tag and we number it,
     so a name must always meet the same number. Returns the differences."""
     llvm = next((t for t in ('llvm-dwarfdump', *(f'llvm-dwarfdump-{v}' for v in range(30, 13, -1))) if shutil.which(t)), None)
+    if not llvm or not shutil.which('readelf'):
+        return ['readelf and llvm-dwarfdump are both needed, the second for columns, files and flags']
+    for tool in ('readelf', llvm):
+        print(f'{tool}:', next(ln.strip() for ln in said(tool, '--version') if re.search(r'\d+\.\d+', ln)))
     differ, numbers, tables, compared = [], {}, set(), [0, 0]
     for name, program in programs.items():
         text = answers[name]
@@ -120,12 +124,11 @@ def independently(programs, answers):
             tags = [(e[2], t[2]) for e, t in zip(entries, tree)]
         else:
             tags = []
-        if llvm:
-            theirs, tree = read_by_llvm(llvm, program)
-            asked.append((llvm, 'rows', rows, theirs))
-            if new:
-                asked.append((llvm, 'entries', [e[:2] for e in entries], [e[:2] for e in tree]))
-                tags += [(e[2], t[2]) for e, t in zip(entries, tree)]
+        theirs, tree = read_by_llvm(llvm, program)
+        asked.append((llvm, 'rows', rows, theirs))
+        if new:
+            asked.append((llvm, 'entries', [e[:2] for e in entries], [e[:2] for e in tree]))
+            tags += [(e[2], t[2]) for e, t in zip(entries, tree)]
         for tool, what, ours, others in asked:
             compared[what == 'entries'] += len(others)
             if not others or ours != others:
@@ -136,17 +139,17 @@ def independently(programs, answers):
                 differ.append(f'{name}: {tag} is tag {number} here and {numbers[tag]} elsewhere')
     if len(set(numbers.values())) != len(numbers):
         differ.append(f'two tag names have one number: {numbers}')
-    print(f'against readelf{" and " + llvm if llvm else ""}: {compared[0]} rows and {compared[1]} entries compared, '
+    print(f'against the two: {compared[0]} rows and {compared[1]} entries compared, '
           f'tables of versions {sorted(tables)}, {len(numbers)} kinds of tag')
-    if not llvm:
-        print('llvm-dwarfdump is not on this machine: columns, files and flags have no independent judge here')
-    if not tables & {2, 3} or not tables & {5} or not compared[1]:
+    if not tables & {2, 3} or not tables & {5} or not (compared[1] or only_lines):
         differ.append('too little compared: a table of version 2 or 3, one of version 5 and entries are needed')
     return differ
 
 
 def main():
-    testee, reference, work = sys.argv[1:]
+    testee, reference, work, *only = sys.argv[1:]
+    if only not in ([], ['lines']):
+        sys.exit(__doc__)
     work = Path(work)
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -168,7 +171,7 @@ def main():
     for name, whole in samples.items():
         for i in range(DAMAGED):
             s = dict(whole)
-            part = rng.choice(sorted(s))
+            part = 'line' if only else rng.choice(sorted(s))
             b = bytearray(s[part])
             # Mostly near the front, where headers and shapes are.
             for _ in range(rng.choice((1, 1, 2, 5))):
@@ -184,6 +187,8 @@ def main():
         for part in SECTIONS.values():
             (folder / part).write_bytes(s.get(part, b''))
         ours, theirs = ask(testee, folder), ask(reference, folder)
+        if only:   # the reference says every table first, then every unit
+            theirs = re.split(rb'^unit ', theirs, maxsplit=1, flags=re.M)[0]
         lines += theirs.count(b'\n')
         if name in programs:
             answers[name] = ours
@@ -198,7 +203,7 @@ def main():
     if skipped:
         print('not built here:', '; '.join(skipped))
     print(f'{len(differ)} differ from gimli')
-    wrong = independently(programs, answers)
+    wrong = independently(programs, answers, bool(only))
     print(f'{len(wrong)} differ from the dump tools')
     differ += wrong
     for d in differ[:20]:

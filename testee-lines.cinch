@@ -1,0 +1,19 @@
+-- | testee.cinch's line tables alone, so that dwarf/line can be judged before the modules above it
+-- build. Arguments: the directory of raw sections, and `big` or `little`.
+
+import conformance/say (print, section, tables)
+import data/core (Cons, Ok)
+import data/string as string
+import dwarf/read (part-of)
+import effect/process (args)
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok (Cons dir (Cons order _)) -> do
+      l <- section dir "line"
+      let table = part-of l (string/compare order "big" == 0)
+      _ <- print (tables table table.to 0 [])
+      0
+    _ -> 2

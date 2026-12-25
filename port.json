@@ -5,6 +5,8 @@
   "upstream.json",
   "main.cinch",
   "testee.cinch",
+  "testee-lines.cinch",
+  "conformance/say.cinch",
   "steps",
   "dwarf",
   "tests",
@@ -296,8 +298,23 @@
    "sandbox": "fetch",
    "script": "steps/fetch.sh"
   },
+  "conformance-lines": {
+   "help": "the same for line tables alone, which needs no more than dwarf/line to build; the verdict into conformance/verdict-lines.txt; argument: the optimisation level (2)",
+   "sandbox": "build",
+   "script": "steps/conformance.sh",
+   "args": [
+    "lines"
+   ],
+   "bring_back": [
+    {
+     "from": "verdict-lines.txt",
+     "to": "conformance/",
+     "as": "file"
+    }
+   ]
+  },
   "conformance": {
-   "help": "this library and gimli on the same sections, and the samples also by readelf and llvm-dwarfdump; the verdict into conformance/verdict.txt",
+   "help": "this library and gimli on the same sections, and the samples also by readelf and llvm-dwarfdump; the verdict into conformance/verdict.txt; argument: the optimisation level (2)",
    "sandbox": "build",
    "script": "steps/conformance.sh",
    "bring_back": [

@@ -4,3 +4,6 @@ Copyright 2026 Pehr Anderson
 This library is a port of gimli 0.34.1 (https://github.com/gimli-rs/gimli, commit 0863a36ad),
 Copyright (c) 2015 The Rust Project Developers. gimli is offered under the MIT License or the Apache
 License, Version 2.0; it is used here under the second.
+
+dwarf/locate.cinch, which finds the row that covers an address, is this library's own and follows no part
+of gimli.

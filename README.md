@@ -76,8 +76,10 @@ levels, and asks three judges about it:
 - **GNU readelf**, which shares no code with gimli: every row's address, line and statement flag, for
   tables of every version, and every entry's offset, depth, tag and number of attributes, for units of
   versions 4 and 5.
-- **llvm-dwarfdump**, where the machine has one: every field of every row, and every entry's offset,
-  depth and tag. The verdict says when there was none.
+- **llvm-dwarfdump**, the only independent judge of columns, files and flags: every field of every row,
+  and every entry's offset, depth and tag.
+
+The verdict names both tools' versions, and the step fails without either.
 
 The two dump tools are not asked about attributes' values or damaged data. For damaged data gimli is
 the only judge, and agreement there proves only agreement. Big-endian data and 4-byte addresses are not
