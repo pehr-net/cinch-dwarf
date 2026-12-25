@@ -17,6 +17,11 @@ and are rewritten too: an abbreviation table's shapes, which compilers number in
 directories of a version 5 line table (both line calls). That version has not been built, run or
 proved yet, so the results below are the earlier version's.
 
+**`check-units` has a like fault with very many abbreviations** numbered in order, as compilers number them: called
+from Python on a 2 MiB stack, a table of 18,500 was answered, in 26 seconds, and one of 18,750 crashed. On 8 MiB
+32,000 were answered, in 93 seconds, and more were not tried to the end. The time grows with the square of their
+number. Until it is fixed, refuse a `.debug_abbrev` section of more than 80,000 bytes, since each takes at least five.
+
 As of 2026-12-25 the readers of line tables, abbreviations, units and the strings and addresses an entry
 refers to compile with the pinned Cinch and pass their tests by hand. **What it reads
 agrees with other readers** (conformance/verdict.txt): 2.8 million lines of answers with gimli's, on 30
