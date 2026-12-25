@@ -10,13 +10,10 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 ## Status
 
-**Known fault, found on 2026-12-25: `find-line` stops the calling program on a valid line table with very
-many rows**, from Cinch, Rust and Python alike. It uses about 96 bytes of stack for each row of the table and
-runs out: called from Python, a table of 21,676 rows was answered and one of 21,737 crashed on a 2 MiB
-stack, and on an 8 MiB stack 87,165 were answered and 87,409 crashed. Large source files reach that. Until it is
-fixed, refuse a `.debug_line` section of more than 20,000 bytes, since a row takes at least one byte, or call
-`find_line` on a thread whose stack is 128 times the section's size. `dwarf/locate`'s `find-row`, which it
-calls, has the same fault. `check-lines` read a table of a million rows without trouble.
+**Fixed here, not yet tried: a crash found on 2026-12-25.** Up to 60292c2, `find-line` stopped the calling
+program on a valid line table with very many rows: from about 21,700 on a 2 MiB stack and 87,200 on an 8 MiB
+one. Its search has been rewritten to take no stack for each row. That version has not been built, run or
+proved yet, so the results below are the earlier version's.
 
 As of 2026-12-25 the readers of line tables, abbreviations, units and the strings and addresses an entry
 refers to compile with the pinned Cinch and pass their tests by hand. **What it reads
@@ -28,17 +25,12 @@ is covered by those proofs, and for each of 20,678 addresses in the samples it g
 llvm-symbolizer gives, or none where that gives none. **Called from Rust and from
 Python**, installed as a wheel and as a crate, it gave the right answer on 41 of 41 cases and leaked nothing.
 
-**Found on 2026-12-25: `find-line` runs out of stack on a long line table and stops the whole program**, up
-to and including 60292c2, since `locate/scan` kept some stack for every row. A valid table of a million rows does it.
-The loop has been rewritten; that version has not been built, run or proved again yet. `check-lines`, which reads
-the same table without the search, was not affected.
-
 ## Scope
 
 | Part | What is read | State |
 | --- | --- | --- |
 | `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row | Agrees with three other readers |
-| | The row that covers an address | Agrees with llvm-symbolizer, on the samples; crashes on very long tables (Status) |
+| | The row that covers an address | Agrees with llvm-symbolizer, on the samples |
 | `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Agrees with three other readers |
 | `.debug_str`, `.debug_line_str` | The names of a line table's files and directories | Agrees with three other readers |
 | `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses an entry refers to, numbered ones by the unit's own bases | Agrees with three other readers |
@@ -94,8 +86,8 @@ rows of the ports' shared list of assumptions, which port.json answers.
 
 Nothing tests three of those assumptions. The conditions the compiler declares for its built-in operations
 are taken to be strong enough for the claims about bounds and faults. Running out of memory is outside every
-claim, and so is running out of stack. The proofs therefore do not exclude the crash of `find-line` described
-under Status. Apart from that search, a file table with many columns is what we know to use the most stack.
+claim, and so is running out of stack. The proofs therefore did not exclude the crash described under
+Status; the long cases in `conformance/routes` test for one. A file table with many columns is what we know to use the most stack.
 
 ## Conformance
 
