@@ -1,0 +1,208 @@
+{
+ "date": "2026-12-25T02:08:49-0600",
+ "port_commit": "ccb1ea1c4",
+ "machine": "cinchb",
+ "opt": 2,
+ "compiler": {
+  "name": "Cinch Stage 3",
+  "upstream_rev": "dd48b48474aad47897522d8d913bd199ddaefb62",
+  "upstream_date": "2026-12-24",
+  "patches": [],
+  "tree_diff_sha256": null,
+  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
+  "driver_sha256": "b93744a48bc2e51349ec510b79d5c029804aa725e309d73d6a648676f80b4a82",
+  "driver_key": "d86863c60f5a43dc",
+  "target": "x86_64-pc-linux-gnu",
+  "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+  "os": "Ubuntu 26.04.1 LTS"
+ },
+ "claims": {
+  "effects/pure-core": {
+   "claim": "no export of dwarf/error, read, line, abbrev, unit, refer or locate has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "dwarf/error.cinch",
+    "dwarf/read.cinch",
+    "dwarf/line.cinch",
+    "dwarf/abbrev.cinch",
+    "dwarf/unit.cinch",
+    "dwarf/locate.cinch",
+    "dwarf/refer.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
+    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
+    "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
+    "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
+    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
+    "main.cinch": "4d66526e28e277cf48ee57a750daa5d4a92d2d43",
+    "proofs/false/effects-ambient/clock-read.cinch": "c0a92283cea64299cfbf759b528c032634e75dbe",
+    "proofs/false/effects-ambient/clock-read/line.cinch": "22ec5add71ff14675a37c494ab98a752ad9b0af2",
+    "tests/check.cinch": "84acd50926a6819fb901ed84515d70e228fb39b4",
+    "tests/line.cinch": "9edd354013abf361b2f2a7f9624c2c6068fc3bf2",
+    "tests/locate.cinch": "019dc4d8a294a740faace57ffa5bdac3b3f18552",
+    "tests/read.cinch": "a6f9ec4635db589e4ece8376bdede6fbfce099ba",
+    "tests/refer.cinch": "9d96bbd8080d3131bfb29a1c3219ebdbb6e0a87b",
+    "tests/unit.cinch": "10a2e284d7cd81ee0c43696674415bd93564b950"
+   },
+   "false": {
+    "proofs/false/effects-ambient/clock-read.cinch": "refused"
+   }
+  },
+  "effects/capability-only": {
+   "claim": "no export of dwarf/error, read, line, abbrev, unit, refer or locate does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "dwarf/error.cinch",
+    "dwarf/read.cinch",
+    "dwarf/line.cinch",
+    "dwarf/abbrev.cinch",
+    "dwarf/unit.cinch",
+    "dwarf/locate.cinch",
+    "dwarf/refer.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
+    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
+    "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
+    "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
+    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
+    "main.cinch": "4d66526e28e277cf48ee57a750daa5d4a92d2d43",
+    "proofs/false/effects-ambient/clock-read.cinch": "c0a92283cea64299cfbf759b528c032634e75dbe",
+    "proofs/false/effects-ambient/clock-read/line.cinch": "22ec5add71ff14675a37c494ab98a752ad9b0af2",
+    "tests/check.cinch": "84acd50926a6819fb901ed84515d70e228fb39b4",
+    "tests/line.cinch": "9edd354013abf361b2f2a7f9624c2c6068fc3bf2",
+    "tests/locate.cinch": "019dc4d8a294a740faace57ffa5bdac3b3f18552",
+    "tests/read.cinch": "a6f9ec4635db589e4ece8376bdede6fbfce099ba",
+    "tests/refer.cinch": "9d96bbd8080d3131bfb29a1c3219ebdbb6e0a87b",
+    "tests/unit.cinch": "10a2e284d7cd81ee0c43696674415bd93564b950"
+   },
+   "false": {
+    "proofs/false/effects-ambient/clock-read.cinch": "refused"
+   }
+  },
+  "effects/foreign-listed": {
+   "claim": "dwarf/error, read, line, abbrev, unit, refer and locate reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
+   "entry": "main.cinch",
+   "surface": [
+    "dwarf/error.cinch",
+    "dwarf/read.cinch",
+    "dwarf/line.cinch",
+    "dwarf/abbrev.cinch",
+    "dwarf/unit.cinch",
+    "dwarf/locate.cinch",
+    "dwarf/refer.cinch"
+   ],
+   "foreign": [],
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
+    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
+    "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
+    "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
+    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
+    "main.cinch": "4d66526e28e277cf48ee57a750daa5d4a92d2d43",
+    "proofs/false/effects-foreign/libc-uses.cinch": "ab34c9025d91ed5418e9fb3e950c949ba283e715",
+    "proofs/false/effects-foreign/libc-uses/read.cinch": "6e2003bb6677b6be40b587ef424658ba35173119",
+    "tests/check.cinch": "84acd50926a6819fb901ed84515d70e228fb39b4",
+    "tests/line.cinch": "9edd354013abf361b2f2a7f9624c2c6068fc3bf2",
+    "tests/locate.cinch": "019dc4d8a294a740faace57ffa5bdac3b3f18552",
+    "tests/read.cinch": "a6f9ec4635db589e4ece8376bdede6fbfce099ba",
+    "tests/refer.cinch": "9d96bbd8080d3131bfb29a1c3219ebdbb6e0a87b",
+    "tests/unit.cinch": "10a2e284d7cd81ee0c43696674415bd93564b950"
+   },
+   "false": {
+    "proofs/false/effects-foreign/libc-uses.cinch": "refused"
+   }
+  },
+  "parser/bounds": {
+   "claim": "every byte read and copied in dwarf/error, read, line, abbrev, unit, refer and locate is in bounds, on any bytes and any positions whatever, a Part or a Header made by the caller included: each goes through read's byte-at and copy-of or locate's append, whose tests discharge the data/bytes preconditions",
+   "check": "proofs/check/library.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
+    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
+    "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
+    "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
+    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
+    "proofs/check/library.cinch": "0e66cc204bd2eea088cbf9c43688fd67d7713456",
+    "proofs/false/parser-bounds/byte-read.cinch": "61ac6ffa3490491f345c3bc0c6c57b90f03fcb15",
+    "proofs/false/parser-bounds/copy-range.cinch": "ac16b982501cfb5418b354ad67f6dfaed4d1425d",
+    "proofs/false/parser-bounds/one-past.cinch": "b78ae9d121baa5701d29a489d9396be31ac2f468"
+   },
+   "false": {
+    "proofs/false/parser-bounds/byte-read.cinch": "refused",
+    "proofs/false/parser-bounds/copy-range.cinch": "refused",
+    "proofs/false/parser-bounds/one-past.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "parser/no-fault": {
+   "claim": "no trap is reachable from any input in dwarf/error, read, line, abbrev, unit, refer and locate: every nat/from-i64 carries its 0 <= x evidence, every division its test against 0, and every sum is a total wrapping form; running out of memory or stack is outside the claim",
+   "check": "proofs/check/library.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
+    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
+    "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
+    "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
+    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
+    "proofs/check/library.cinch": "0e66cc204bd2eea088cbf9c43688fd67d7713456",
+    "proofs/false/parser-no-fault/divide-by-zero.cinch": "7b081d1c45b727e8ad5104f3a3528975a7b82c93",
+    "proofs/false/parser-no-fault/negative-length.cinch": "bd71e67862f0cb60abeefd524b646c737d5bea93"
+   },
+   "false": {
+    "proofs/false/parser-no-fault/divide-by-zero.cinch": "refused",
+    "proofs/false/parser-no-fault/negative-length.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "parser/terminates": {
+   "claim": "every loop and recursion in dwarf/error, read, line, abbrev, unit, refer and locate ends on every input, by a measure the checker proves: bytes left in the section, bytes a number may still take, columns left, or the rest of a list",
+   "check": "proofs/check/library.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
+    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
+    "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
+    "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
+    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
+    "proofs/check/library.cinch": "0e66cc204bd2eea088cbf9c43688fd67d7713456",
+    "proofs/false/parser-terminates/leb-uncounted.cinch": "905009b75394aaf4a72c8fc932f52f6233c2189c",
+    "proofs/false/parser-terminates/program-in-place.cinch": "0c1146d4a31902f3c49beebfe5b5fdf51fa6b519",
+    "proofs/false/parser-terminates/string-in-place.cinch": "e1e26d5b15e748e55f5efbf4ba13cbfd319926a8"
+   },
+   "false": {
+    "proofs/false/parser-terminates/leb-uncounted.cinch": "refused",
+    "proofs/false/parser-terminates/program-in-place.cinch": "refused",
+    "proofs/false/parser-terminates/string-in-place.cinch": "refused"
+   },
+   "assumed": []
+  }
+ }
+}
