@@ -40,7 +40,9 @@ tables s n p size a =
   if p < n then case header s p size of
       Err e -> Refused e
       Ok h -> case scan h (h.program).to (h.program).from a (start h) None of
-        Nowhere -> if p < h.after then tables s n h.after size a else Nowhere
+        Nowhere ->
+          let q = h.after in
+          if p < q then tables s n q size a else Nowhere
         Place x r -> Place x r
         Refused e -> Refused e
     else Nowhere
@@ -53,7 +55,8 @@ scan h n p a st before = case next h st of
   Fail e -> Refused e
   RowAt r after ->
     let kept = if r.end-sequence then None else Some r in
-    let on = if p < n && p < after.at then scan h n after.at a after kept else Nowhere in
+    let q = after.at in
+    let on = if p < n && p < q then scan h n q a after kept else Nowhere in
     case before of
       None -> on
       Some b -> if ge-u64 a b.address && lt-u64 a r.address then Place h b else on

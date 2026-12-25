@@ -10,18 +10,18 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 ## Status
 
-As of 2026-12-25 **one module works so far:** `dwarf/read`, the numbers, strings and ranges the rest is
-built on, compiles with the pinned Cinch and passes its tests by hand. **Nothing else has been compiled,
-and no claim has been checked.** The line table, abbreviation and unit readers are written, and so are the search for an address's source line, the functions for Rust
-and Python, tests by hand, the comparisons with gimli, `readelf` and `llvm-dwarfdump`, and the claims
-to prove with the false programs that must be refused. Until a build has passed, do not depend on this
-library.
+As of 2026-12-25 `dwarf/read` (numbers, strings and ranges) and `dwarf/line` (the line table) compile with
+the pinned Cinch and pass their tests by hand. **Nothing has been compared with another reader yet, and
+no claim has been checked.** Written and never compiled: the abbreviation and unit readers, the search
+for an address's source line, the functions for Rust and Python, and the claims to prove with the false
+programs that must be refused. Do not depend on this library yet.
 
 ## Scope
 
 | Part | What is read | State |
 | --- | --- | --- |
-| `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row; the row that covers an address | Written, never compiled |
+| `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row | Compiles; tests by hand pass |
+| | The row that covers an address | Written, never compiled |
 | `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Written, never compiled |
 | `.debug_str`, `.debug_line_str` | The names of a line table's files and directories | Written, never compiled |
 | `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses an entry refers to | Not written |

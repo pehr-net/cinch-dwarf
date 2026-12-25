@@ -71,7 +71,8 @@ tables s n p size =
       Err e -> code e
       Ok h ->
         let found = rows h (h.program).to (h.program).from (line/start h) in
-        if found /= 0 then found else if p < h.after then tables s n h.after size else 0
+        let q = h.after in
+        if found /= 0 then found else if p < q then tables s n q size else 0
     else 0
 
 #[decreases(n - p)]
@@ -79,7 +80,9 @@ rows: line/Header -> I64 -> I64 -> line/State -> I64
 rows h n p st = case line/next h st of
   line/End -> 0
   line/Fail e -> code e
-  line/RowAt _ after -> if p < n && p < after.at then rows h n after.at after else 0
+  line/RowAt _ after ->
+    let q = after.at in
+    if p < n && p < q then rows h n q after else 0
 
 check-units: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> I64
 check-units info info-len abbrev abbrev-len big =
@@ -95,7 +98,8 @@ units s shapes n p =
         Err e -> code e
         Ok a ->
           let found = entries h a (h.entries).to (h.entries).from (unit/start h) in
-          if found /= 0 then found else if p < h.after then units s shapes n h.after else 0
+          let q = h.after in
+          if found /= 0 then found else if p < q then units s shapes n q else 0
     else 0
 
 #[decreases(n - p)]
@@ -103,7 +107,9 @@ entries: unit/Header -> Abbreviations -> I64 -> I64 -> unit/State -> I64
 entries h a n p st = case unit/next h a st of
   unit/End -> 0
   unit/Fail e -> code e
-  unit/EntryAt _ after -> if p < n && p < after.at then entries h a n after.at after else 0
+  unit/EntryAt _ after ->
+    let q = after.at in
+    if p < n && p < q then entries h a n q after else 0
 
 find-line: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 find-line lines lines-len line-strings line-strings-len strings strings-len address address-size big out cap =

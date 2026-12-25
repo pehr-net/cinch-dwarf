@@ -59,23 +59,26 @@ units s shapes n p acc =
       Ok h ->
         let top = say ("unit" : number h.version : width h.format : string/from-i64 h.address-size : number h.abbreviations-at : kind h.kind) acc in
         let whole = tree shapes h top in
-        if p < h.after then units s shapes n h.after whole else whole
+        let q = h.after in
+        if p < q then units s shapes n q whole else whole
     else acc
 
 -- | A unit's entries, by its own shapes.
 tree: Part -> unit/Header -> List String -> List String
 tree shapes h acc = case abbreviations shapes (wrapping-u64-to-i64 h.abbreviations-at) of
   Err e -> say ["entry", error-text e] acc
-  Ok a -> entries h a (h.entries).to (unit/start h) acc
+  Ok a -> entries h a (h.entries).to (h.entries).from (unit/start h) acc
 
-#[decreases(n - st.at)]
-entries: unit/Header -> Abbreviations -> I64 -> unit/State -> List String -> List String
-entries h a n st acc = case unit/next h a st of
+-- | The entries after `st`, whose position is `p`.
+#[decreases(n - p)]
+entries: unit/Header -> Abbreviations -> I64 -> I64 -> unit/State -> List String -> List String
+entries h a n p st acc = case unit/next h a st of
   unit/End -> acc
   unit/Fail e -> say ["entry", error-text e] acc
   unit/EntryAt x after ->
     let more = attributes x.attributes (say ["entry", string/from-i64 x.offset, string/from-i64 x.depth, number x.tag, flag x.children] acc) in
-    if st.at < n && st.at < after.at then entries h a n after more else more
+    let q = after.at in
+    if p < n && p < q then entries h a n q after more else more
 
 attributes: List unit/Attribute -> List String -> List String
 attributes xs acc = case xs of
