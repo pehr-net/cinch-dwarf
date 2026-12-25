@@ -5,11 +5,11 @@
 import conformance/say (flag, hex, number, print, say, section, tables, width)
 import data/core (Cons, Err, List, Nil, Ok)
 import data/list as list
-import data/machine (wrapping-u64-to-i64)
+import data/machine (eq-u64, wrapping-u64-to-i64)
 import data/string (String)
 import data/string as string
-import dwarf/abbrev (Abbreviations, abbreviations)
-import dwarf/error (error-text)
+import dwarf/abbrev (Abbreviations, Spec, abbreviations)
+import dwarf/error (Error, error-text)
 import dwarf/read (Part, part-of)
 import dwarf/refer as refer
 import dwarf/unit as unit
@@ -78,12 +78,60 @@ tree others shapes h acc = case abbreviations shapes (wrapping-u64-to-i64 h.abbr
 #[decreases(n - p)]
 entries: refer/Sections -> refer/Bases -> unit/Header -> Abbreviations -> I64 -> I64 -> unit/State -> List String -> List String
 entries others b h a n p st acc = case unit/next h a st of
-  unit/End -> acc
-  unit/Fail e -> say ["entry", error-text e] acc
+  unit/End -> case unit/open h a st of
+    unit/Closed -> acc
+    _ -> say ["visit", "differs"] acc
+  unit/Fail e ->
+    let read = say ["entry", error-text e] acc in
+    if same-refused h a st (error-text e) then read else say ["visit", "differs"] read
   unit/EntryAt x after ->
-    let more = attributes others b h x.attributes (say ["entry", string/from-i64 x.offset, string/from-i64 x.depth, number x.tag, flag x.children] acc) in
+    let read = attributes others b h x.attributes (say ["entry", string/from-i64 x.offset, string/from-i64 x.depth, number x.tag, flag x.children] acc) in
+    let more = if same-visited h a st x after then read else say ["visit", "differs"] read in
     let q = after.at in
     if p < n && p < q then entries others b h a n q after more else more
+
+-- | Whether `open` and `attribute` give the entry that `next` gave, and leave off where it did. Each unit's
+-- entries come through here, so a difference is a line that the reference does not have.
+same-visited: unit/Header -> Abbreviations -> unit/State -> unit/Entry -> unit/State -> Bool
+same-visited h a st x after = case unit/open h a st of
+  unit/Closed -> False
+  unit/Unopened _ -> False
+  unit/Opened y -> case each h y.specs y.values [] of
+    Unread _ -> False
+    AllRead seen p ->
+      let end = unit/past y p in
+      x.offset == y.offset && x.depth == y.depth && eq-u64 x.tag y.tag && flag x.children == flag y.children
+        && end.at == after.at && end.depth == after.depth
+        && string/join seen "" == string/join (listed x.attributes []) ""
+
+data Each
+  | AllRead (List String) I64
+  | Unread Error
+
+-- | The attributes read one at a time, as `listed` says them, and the position after the last.
+each: unit/Header -> List Spec -> I64 -> List String -> Each
+each h specs p acc = case specs of
+  Nil -> AllRead acc p
+  Cons s rest -> case unit/attribute h s p of
+    unit/BadValue e -> Unread e
+    unit/GotValue v q -> each h rest q (said s.name s.form v acc)
+
+listed: List unit/Attribute -> List String -> List String
+listed xs acc = case xs of
+  Nil -> acc
+  Cons x rest -> listed rest (said x.name x.form x.value acc)
+
+said: U64 -> U64 -> unit/Value -> List String -> List String
+said name form v acc = say (number name : number form : value v) acc
+
+-- | Whether they refuse, with the same words, the entry that `next` refused.
+same-refused: unit/Header -> Abbreviations -> unit/State -> String -> Bool
+same-refused h a st why = case unit/open h a st of
+  unit/Closed -> False
+  unit/Unopened e -> error-text e == why
+  unit/Opened y -> case each h y.specs y.values [] of
+    Unread e -> error-text e == why
+    AllRead _ _ -> False
 
 -- | Each attribute, and after `=` what it refers to when that is not in the entry itself.
 attributes: refer/Sections -> refer/Bases -> unit/Header -> List unit/Attribute -> List String -> List String

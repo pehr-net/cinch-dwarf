@@ -4,10 +4,10 @@ import data/core (Cons, Err, List, Nil, Ok)
 import data/machine (wrapping-u64-to-i64)
 import data/string (String)
 import data/string as string
-import dwarf/abbrev (Abbreviations, abbreviations)
+import dwarf/abbrev (Abbreviations, Spec, abbreviations)
 import dwarf/error (error-text)
 import dwarf/read (part-of)
-import dwarf/unit (Attribute, End, EntryAt, Fail, Header, InDebugStr, SectionOffset, Signed, State, Text, header, next, start)
+import dwarf/unit (Attribute, BadValue, Closed, End, EntryAt, Fail, GotValue, Header, InDebugStr, Opened, SectionOffset, Unopened, Signed, State, Text, attribute, header, next, open, past, start)
 import tests/check (Outcome, expect-text, outcome, unhex)
 
 export unit-tests
@@ -43,6 +43,32 @@ shown x = case x.value of
   InDebugStr v -> string/concat "str " (string/from-u64 v)
   _ -> "other"
 
+-- | The same through `open` and `attribute`.
+visited-of: String -> String -> String
+visited-of info shapes = case header (part-of (unhex info) False) 0 of
+  Err e -> error-text e
+  Ok h -> case abbreviations (part-of (unhex shapes) False) (wrapping-u64-to-i64 h.abbreviations-at) of
+    Err e -> error-text e
+    Ok a -> tour h a (start h) 100
+
+#[decreases(k)]
+tour: Header -> Abbreviations -> State -> Nat -> String
+tour h a st k =
+  if k == 0 then "too many entries"
+    else case open h a st of
+      Unopened e -> error-text e
+      Closed -> "end"
+      Opened x -> string/concat-all [
+        string/from-i64 x.offset, "/", string/from-i64 x.depth, "/", string/from-u64 x.tag, each h x.specs x.values (\p -> tour h a (past x p) (k - 1))]
+
+-- | An entry's values read one at a time, then what `after` makes of the position behind them.
+each: Header -> List Spec -> I64 -> (I64 -> String) -> String
+each h specs p after = case specs of
+  Nil -> string/concat " " (after p)
+  Cons s rest -> case attribute h s p of
+    BadValue e -> string/concat " " (error-text e)
+    GotValue v q -> string/concat-all [" ", string/from-u64 s.name, "=", shown (Attribute { name = s.name, form = s.form, value = v }), each h rest q after]
+
 -- | A version 5 unit: an entry with a string, a constant kept in its shape and an offset, a child
 -- with a name in .debug_str, and the end of the children.
 unit: String
@@ -55,6 +81,11 @@ unit-tests: Unit -> List Outcome
 unit-tests _ = [
   outcome "a version 5 unit" [
     expect-text "unit" (entries-of unit shapes) "12/0/17 37=text 13 19=42 16=at 0 19/1/36 3=str 7 24/1/0 end"
+  ],
+  outcome "a version 5 unit without lists" [
+    expect-text "unit" (visited-of unit shapes) "12/0/17 37=text 13 19=42 16=at 0 19/1/36 3=str 7 24/1/0 end",
+    expect-text "a code with no shape" (visited-of unit "00") "InvalidAbbreviationCode(1)",
+    expect-text "an unknown form" (visited-of unit "0111002502000000") "12/0/17 UnknownForm(2)"
   ],
   outcome "a unit refused" [
     expect-text "a unit of version 3" (entries-of "0700000003000000000008" shapes) "UnknownVersion(3)",

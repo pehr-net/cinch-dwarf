@@ -34,6 +34,7 @@ LAUNCHES = 10
 # Every library checks each read against the section's end, and refuses data that is not DWARF.
 # What else each checks is in bench/checks.json, which record.py copies into the record.
 INPUTS = {case: {name: "verified" for name in (OURS, "gimli", "pyelftools")} for case in ("lines", "entries")}
+INPUTS["attributes"] = {name: "verified" for name in (OURS, "gimli")}  # pyelftools has no call for it
 
 
 def implementations():
