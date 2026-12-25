@@ -11,8 +11,10 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 ## Status
 
 As of 2026-12-25 `dwarf/read` (numbers, strings and ranges) and `dwarf/line` (the line table) compile with
-the pinned Cinch and pass their tests by hand. **Nothing has been compared with another reader yet, and
-no claim has been checked.** Written and never compiled: the abbreviation and unit readers, the
+the pinned Cinch and pass their tests by hand. **The line table agrees with three other readers**: 419,245
+lines of answers with gimli's, on 30 samples, a Rust program and 9,000 damaged copies, and 4,354 rows with GNU
+readelf and llvm-dwarfdump, in tables of versions 2 to 5 (conformance/verdict-lines.txt). **Nothing else has
+been compared, and no claim has been checked.** Written and never compiled: the abbreviation and unit readers, the
 strings and addresses an entry refers to, the search for an address's source line, the functions for Rust and Python, and the claims to prove with the false
 programs that must be refused. Do not depend on this library yet.
 
@@ -69,7 +71,8 @@ share one abbreviation table each read it again.
 
 ## Conformance
 
-Not run yet. There is no official DWARF test suite that we know of. The step `conformance` builds one C
+Run for line tables only (`conformance-lines`), with no differences. There is no official DWARF test suite that
+we know of. The step `conformance` builds one C
 file with every C compiler on the machine, in DWARF 2 to 5, 32-bit and 64-bit, at two optimisation
 levels, and asks three judges about it:
 
