@@ -378,7 +378,8 @@
    "subject": "read a Rust program's debugging data",
    "cases": {
     "lines": "read every row of the line tables",
-    "entries": "read every entry of the units, with its attributes"
+    "entries": "read every entry of the units, with its attributes",
+    "attributes": "the same, each attribute handed on as it is read, with no list"
    }
   }
  }

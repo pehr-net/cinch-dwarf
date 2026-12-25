@@ -57,3 +57,27 @@ pub fn entries(w: &Work) -> gimli::Result<i64> {
     }
     Ok(sum)
 }
+
+/// The same sum with no entry kept: each attribute is handed on when it is read.
+pub fn attributes(w: &Work) -> gimli::Result<i64> {
+    let info = DebugInfo::new(&w.info, LittleEndian);
+    let shapes = DebugAbbrev::from(EndianSlice::new(&w.abbrev, LittleEndian));
+    let mut units = info.units();
+    let (mut at, mut sum) = (0, 0);
+    while let Some(h) = units.next()? {
+        let table = h.abbreviations(&shapes)?;
+        let mut raw = h.entries_raw(&table, None)?;
+        while !raw.is_empty() {
+            let offset = raw.next_offset().0;
+            if let Some(shape) = raw.read_abbreviation()? {
+                sum += (at + offset) as i64;
+                for spec in shape.attributes() {
+                    black_box(raw.read_attribute(*spec)?);
+                    sum += 1;
+                }
+            }
+        }
+        at += h.length_including_self();
+    }
+    Ok(sum)
+}

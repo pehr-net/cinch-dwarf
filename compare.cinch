@@ -3,13 +3,16 @@
 -- routes. Built on Stage 3 with both routes and run by bench/compare.py (port.json, step
 -- "compare"). cinch-semver's compare.cinch, its pattern copied.
 --
--- Two cases, each a call per library per round, timed around that one call by portbench's
+-- Three cases, each a call per library per round, timed around that one call by portbench's
 -- clocks (competitors/src/clocks.rs), so no library pays process start-up:
 --
 --   lines      read every row of every line table. The answer is their number and the sum of
 --              their line numbers.
 --   entries    read every entry of every unit with all its attributes. The answer is the number
---              of attributes and the sum of the entries' offsets in the section.
+--              of attributes and the sum of the entries' offsets in the section. This library makes a
+--              list for each entry, and gimli fills one buffer again and again (`read_entry`).
+--   attributes the same without a list or a buffer: each attribute is handed on when it is read, by
+--              `visit` here and `read_attribute` in gimli. pyelftools has no such call and is left out.
 --
 -- The input is a directory of sections that bench/input.py takes from a Rust program; it is the one
 -- argument. The loops of gimli and of pyelftools are in their own languages
@@ -47,6 +50,7 @@ foreign import ccall "dwarf_competitors::rounds" rounds-from: I64 -> [IO] I64
 foreign import ccall "dwarf_competitors::work" rs-work: Held -> Held -> Held -> [IO] Held
 foreign import ccall "dwarf_competitors::lines" rs-lines: Held -> [IO] I64
 foreign import ccall "dwarf_competitors::entries" rs-entries: Held -> [IO] I64
+foreign import ccall "dwarf_competitors::attributes" rs-attributes: Held -> [IO] I64
 foreign import ccall "py:pyreader.work" py-work: Held -> [IO] Held
 foreign import ccall "py:pyreader.lines" py-lines: Held -> [IO] I64
 foreign import ccall "py:pyreader.entries" py-entries: Held -> [IO] I64
@@ -97,6 +101,31 @@ entries h a n p st sum = case unit/next h a st of
     let q = after.at in
     if p < n && p < q then entries h a n q after more else more
 
+-- | `units` and `entries` again, through `open` and `visit`.
+#[decreases(n - p)]
+visited: Part -> Part -> I64 -> I64 -> I64 -> I64
+visited s shapes n p sum =
+  if p < n then case unit/header s p of
+      Err _ -> -1
+      Ok h -> case abbreviations shapes (wrapping-u64-to-i64 h.abbreviations-at) of
+        Err _ -> -1
+        Ok a ->
+          let more = visits h a (h.entries).to (h.entries).from (unit/start h) sum in
+          let q = h.after in
+          if p < q then visited s shapes n q more else more
+    else sum
+
+#[decreases(n - p)]
+visits: unit/Header -> Abbreviations -> I64 -> I64 -> unit/State -> I64 -> I64
+visits h a n p st sum = case unit/open h a st of
+  unit/Closed -> sum
+  unit/Unopened _ -> -1
+  unit/Opened x -> case unit/visit h x (\k _ _ _ -> wrapping-add-i64 k 1) (if eq-u64 x.tag 0 then sum else wrapping-add-i64 sum (wrapping-add-i64 h.at x.offset)) of
+    Err _ -> -1
+    Ok (more, after) ->
+      let q = after.at in
+      if p < n && p < q then visits h a n q after more else more
+
 count: List unit/Attribute -> I64 -> I64
 count xs n = case xs of
   Nil -> n
@@ -139,7 +168,9 @@ round w = do
   _ <- timed "lines" "pyelftools" (\_ -> py-lines w.python)
   _ <- timed "entries" "cinch-dwarf" (\_ -> units w.info w.shapes (w.info).to 0 0)
   _ <- timed "entries" "gimli" (\_ -> rs-entries w.rust)
-  timed "entries" "pyelftools" (\_ -> py-entries w.python)
+  _ <- timed "entries" "pyelftools" (\_ -> py-entries w.python)
+  _ <- timed "attributes" "cinch-dwarf" (\_ -> visited w.info w.shapes (w.info).to 0 0)
+  timed "attributes" "gimli" (\_ -> rs-attributes w.rust)
 
 #[decreases(k)]
 rounds: Work -> Nat -> [IO] Unit

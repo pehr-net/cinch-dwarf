@@ -14,5 +14,11 @@
    "read": "gimli 0.34.1, src/read/unit.rs, parse_unit_header and EntriesRaw::read_entry, src/read/abbrev.rs"},
   "pyelftools": {"checks": ["reads stay inside the section", "the unit's version", "the unit's address size", "the children flag", "abbreviation codes are known", "forms are known"],
    "read": "pyelftools 0.33, elftools/dwarf/die.py, abbrevtable.py, dwarfinfo.py and structs.py"}
+ },
+ "attributes": {
+  "cinch-dwarf": {"checks": ["reads stay inside the section", "reads stay inside the unit", "each unit's length fits the section", "the unit's version", "the unit's address size", "the children flag", "abbreviation codes are known", "forms are known", "no abbreviation code twice", "tags, names and forms that must not be 0", "LEB128 numbers fit 64 bits"],
+   "read": "dwarf/unit.cinch, open and visit, dwarf/abbrev.cinch and dwarf/read.cinch"},
+  "gimli": {"checks": ["reads stay inside the section", "reads stay inside the unit", "each unit's length fits the section", "the unit's version", "the unit's address size", "the children flag", "abbreviation codes are known", "forms are known", "no abbreviation code twice", "tags, names and forms that must not be 0", "LEB128 numbers fit 64 bits"],
+   "read": "gimli 0.34.1, src/read/unit.rs, parse_unit_header, EntriesRaw::read_abbreviation and read_attribute, src/read/abbrev.rs"}
  }
 }
