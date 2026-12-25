@@ -1,0 +1,165 @@
+-- | This library against the libraries it competes with, in one process: the Rust crate gimli,
+-- which it is ported from, and Python's pyelftools, through cinch-bindings' `crates` and `pypi`
+-- routes. Built on Stage 3 with both routes and run by bench/compare.py (port.json, step
+-- "compare"). cinch-semver's compare.cinch, its pattern copied.
+--
+-- Two cases, each a call per library per round, timed around that one call by portbench's
+-- clocks (competitors/src/clocks.rs), so no library pays process start-up:
+--
+--   lines      read every row of every line table. The answer is their number and the sum of
+--              their line numbers.
+--   entries    read every entry of every unit with all its attributes. The answer is the number
+--              of attributes and the sum of the entries' offsets.
+--
+-- The input is a directory of sections that bench/input.py takes from a Rust program; it is the one
+-- argument. The loops of gimli and of pyelftools are in their own languages
+-- (competitors/src/lib.rs, bench/pyreader.py), so each pays for one call through the route a case.
+--
+-- pyelftools does more in both: it goes from a unit to its table, keeps every row and entry, and
+-- reads the text an attribute refers to. That is what a Python program gets from its public calls.
+--
+-- Prints one line per case, library and round: case, library, wall ns, the calling thread's CPU
+-- ns, the process's CPU ns, the CPU the call started and ended on, and the answer. The rounds
+-- interleave the libraries. They are 21, or what PORTBENCH_ROUNDS says.
+--
+-- Exit status: 0 done; 2 no directory was given. A reader that fails answers with a negative number.
+
+import conformance/say (section)
+import data/core (Cons, Err, List, Nil, Ok)
+import data/list as list
+import data/machine (eq-u64, wrapping-add-i64, wrapping-sub-i64, wrapping-u64-to-i64)
+import data/nat as nat
+import data/string (String)
+import data/string as string
+import dwarf/abbrev (Abbreviations, abbreviations)
+import dwarf/line as line
+import dwarf/read (Part, part-of)
+import dwarf/unit as unit
+import effect/process (args)
+import route/held (Held, with-bytes)
+import route/py (py-str)
+
+foreign import ccall "portbench_wall_ns" now-ns: [IO] I64
+foreign import ccall "portbench_thread_cpu_ns" thread-cpu-ns: [IO] I64
+foreign import ccall "portbench_process_cpu_ns" process-cpu-ns: [IO] I64
+foreign import ccall "portbench_cpu" cpu-now: [IO] I64
+foreign import ccall "dwarf_competitors::rounds" rounds-from: I64 -> [IO] I64
+foreign import ccall "dwarf_competitors::work" rs-work: Held -> Held -> Held -> [IO] Held
+foreign import ccall "dwarf_competitors::lines" rs-lines: Held -> [IO] I64
+foreign import ccall "dwarf_competitors::entries" rs-entries: Held -> [IO] I64
+foreign import ccall "py:pyreader.work" py-work: Held -> [IO] Held
+foreign import ccall "py:pyreader.lines" py-lines: Held -> [IO] I64
+foreign import ccall "py:pyreader.entries" py-entries: Held -> [IO] I64
+
+-- This library ---------------------------------------------------------------------
+
+#[decreases(n - p)]
+tables: Part -> I64 -> I64 -> I64 -> I64
+tables s n p sum =
+  if p < n then case line/header s p 8 of
+      Err _ -> -1
+      Ok h ->
+        let more = rows h (h.program).to (h.program).from (line/start h) sum in
+        let q = h.after in
+        if p < q then tables s n q more else more
+    else sum
+
+#[decreases(n - p)]
+rows: line/Header -> I64 -> I64 -> line/State -> I64 -> I64
+rows h n p st sum = case line/next h st of
+  line/End -> sum
+  line/Fail _ -> -1
+  line/RowAt r after ->
+    let more = wrapping-add-i64 (wrapping-add-i64 sum 1) (wrapping-u64-to-i64 r.line) in
+    let q = after.at in
+    if p < n && p < q then rows h n q after more else more
+
+#[decreases(n - p)]
+units: Part -> Part -> I64 -> I64 -> I64 -> I64
+units s shapes n p sum =
+  if p < n then case unit/header s p of
+      Err _ -> -1
+      Ok h -> case abbreviations shapes (wrapping-u64-to-i64 h.abbreviations-at) of
+        Err _ -> -1
+        Ok a ->
+          let more = entries h a (h.entries).to (h.entries).from (unit/start h) sum in
+          let q = h.after in
+          if p < q then units s shapes n q more else more
+    else sum
+
+#[decreases(n - p)]
+entries: unit/Header -> Abbreviations -> I64 -> I64 -> unit/State -> I64 -> I64
+entries h a n p st sum = case unit/next h a st of
+  unit/End -> sum
+  unit/Fail _ -> -1
+  unit/EntryAt x after ->
+    let more = if eq-u64 x.tag 0 then sum else count x.attributes (wrapping-add-i64 sum x.offset) in
+    let q = after.at in
+    if p < n && p < q then entries h a n q after more else more
+
+count: List unit/Attribute -> I64 -> I64
+count xs n = case xs of
+  Nil -> n
+  Cons _ rest -> count rest (wrapping-add-i64 n 1)
+
+-- Timing ---------------------------------------------------------------------------
+
+nat-of: I64 -> Nat
+nat-of x = if 0 <= x then nat/from-i64 x else 0
+
+say: String -> [IO] Unit
+say s = ioWrite (string/to-bytes (string/concat s "\n"))
+
+sp: String -> String -> String
+sp a b = string/concat a (string/concat " " b)
+
+-- | One timed call. The CPU clocks are read outside the wall clock, so their own cost stays out
+-- of the wall time.
+timed: String -> String -> (Unit -> [IO] I64) -> [IO] Unit
+timed workload name call = do
+  c0 <- cpu-now
+  p0 <- process-cpu-ns
+  h0 <- thread-cpu-ns
+  t0 <- now-ns
+  answer <- call ()
+  t1 <- now-ns
+  h1 <- thread-cpu-ns
+  p1 <- process-cpu-ns
+  c1 <- cpu-now
+  say (sp workload (sp name (string/join (list/map string/from-i64 [
+    wrapping-sub-i64 t1 t0, wrapping-sub-i64 h1 h0, wrapping-sub-i64 p1 p0, c0, c1, answer]) " ")))
+
+-- | What every library works on.
+data Work = { table: Part, info: Part, shapes: Part, rust: Held, python: Held }
+
+round: Work -> [IO] Unit
+round w = do
+  _ <- timed "lines" "cinch-dwarf" (\_ -> tables w.table (w.table).to 0 0)
+  _ <- timed "lines" "gimli" (\_ -> rs-lines w.rust)
+  _ <- timed "lines" "pyelftools" (\_ -> py-lines w.python)
+  _ <- timed "entries" "cinch-dwarf" (\_ -> units w.info w.shapes (w.info).to 0 0)
+  _ <- timed "entries" "gimli" (\_ -> rs-entries w.rust)
+  timed "entries" "pyelftools" (\_ -> py-entries w.python)
+
+#[decreases(k)]
+rounds: Work -> Nat -> [IO] Unit
+rounds w k =
+  if k == 0 then () else do
+    _ <- round w
+    rounds w (k - 1)
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok (Cons dir _) -> do
+      l <- section dir "line"
+      i <- section dir "info"
+      a <- section dir "abbrev"
+      k <- rounds-from 21
+      rust <- with-bytes l (\x -> with-bytes i (\y -> with-bytes a (\z -> rs-work x y z)))
+      folder <- py-str dir
+      python <- py-work folder
+      _ <- rounds (Work { table = part-of l False, info = part-of i False, shapes = part-of a False, rust = rust, python = python }) (nat-of k)
+      0
+    _ -> 2

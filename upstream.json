@@ -35,6 +35,18 @@
      "src/read/dwarf.rs"
     ]
    }
+  },
+  "pyelftools": {
+   "repo": "https://github.com/eliben/pyelftools.git",
+   "tag": "v0.33",
+   "commit": "52ce435186022bd6b32012a998931fe86c985ec8",
+   "licence": "Unlicense",
+   "licence_file": "LICENSE",
+   "roles": [
+    "reference"
+   ],
+   "stable": "^v(\\d+)\\.(\\d+)$",
+   "note": "timed beside this library and never copied into it (compare.cinch)"
   }
  }
 }

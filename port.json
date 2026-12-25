@@ -17,6 +17,14 @@
   "conformance/reference/Cargo.toml",
   "conformance/reference/Cargo.lock",
   "conformance/reference/src",
+  "compare.cinch",
+  "bench/compare.py",
+  "bench/input.py",
+  "bench/pyreader.py",
+  "bench/record.py",
+  "competitors/Cargo.toml",
+  "competitors/src",
+  "routes",
   "cinch-dwarf.cinch",
   "conformance/routes",
   "package.toml",
@@ -349,6 +357,28 @@
      "as": "file"
     }
    ]
+  },
+  "compare": {
+   "help": "this library, gimli and pyelftools timed in one Stage 3 process through the routes; the record into bench/results/. Arguments: --launches N, --rounds N",
+   "sandbox": "build",
+   "script": "steps/compare.sh",
+   "timing": true,
+   "bring_back": [
+    {
+     "from": "record.json",
+     "to": "bench/results/",
+     "as": "record"
+    }
+   ]
+  }
+ },
+ "benches": {
+  "compare": {
+   "subject": "read a Rust program's debugging data",
+   "cases": {
+    "lines": "read every row of the line tables",
+    "entries": "read every entry of the units, with its attributes"
+   }
   }
  }
 }

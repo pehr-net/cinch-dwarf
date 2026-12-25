@@ -1,4 +1,4 @@
-# The upstreams conformance judges by, each at upstream.json's commit;
+# The upstreams conformance judges by and compare.cinch is timed beside, each at upstream.json's commit;
 # runs none of them (port.json, step "fetch", in the fetch sandbox).
 set -e
 python3 -I -c '
@@ -13,4 +13,4 @@ for k, u in json.load(open("upstream.json"))["upstreams"].items():
   fi
   git -C "$dir" log -1 --format="$name %H %cs"
 done
-cargo fetch --locked --quiet --manifest-path conformance/reference/Cargo.toml 2>&1
+for manifest in conformance/reference routes/crates; do cargo fetch --locked --quiet --manifest-path $manifest/Cargo.toml 2>&1; done

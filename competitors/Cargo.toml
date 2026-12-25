@@ -1,0 +1,20 @@
+# The Rust side of compare.cinch: loops over the gimli crate's own calls, as a Rust program would
+# write them, and the clocks around every timed call (cinch-ports' portbench/README.md, "Clocks").
+[package]
+name = "dwarf-competitors"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone: not part of any enclosing workspace.
+[workspace]
+
+[lib]
+name = "dwarf_competitors"
+
+[dependencies]
+# MIT OR Apache-2.0; the release upstream.json pins.
+gimli = { version = "=0.34.1", default-features = false, features = ["read", "std"] }
+
+[profile.release]
+panic = "abort"
