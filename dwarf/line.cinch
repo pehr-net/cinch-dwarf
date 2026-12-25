@@ -118,12 +118,19 @@ tables h p v f =
       Err e -> Err e
       Ok (ds, q) -> case entries h q f of
         Err e -> Err e
-        Ok (fs, _) -> Ok (list/map (\d -> d.name) ds, fs)
+        Ok (fs, _) -> Ok (names ds [], fs)
     else case old-directories h h.to p [] of
       Err e -> Err e
       Ok (ds, q) -> case old-files h h.to q [] of
         Err e -> Err e
         Ok fs -> Ok (ds, fs)
+
+-- | The entries' names, put before `acc` in reverse, and turned round at the end. `list/map` would
+-- take stack for each entry.
+names: List FileEntry -> List PathName -> List PathName
+names ds acc = case ds of
+  Nil -> list/reverse acc
+  Cons d rest -> names rest (d.name : acc)
 
 -- | Versions 2 to 4: strings up to an empty one.
 #[decreases(n - p)]

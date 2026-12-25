@@ -12,7 +12,9 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 **Fixed here, not yet tried: a crash found on 2026-12-25.** Up to 60292c2, `find-line` stopped the calling
 program on a valid line table with very many rows: from about 21,700 on a 2 MiB stack and 87,200 on an 8 MiB
-one. Its search has been rewritten to take no stack for each row. That version has not been built, run or
+one. Its search has been rewritten to take no stack for each row. Two more places took stack for each item
+and are rewritten too: an abbreviation table's shapes, which compilers number in order (`check-units`), and the
+directories of a version 5 line table (both line calls). That version has not been built, run or
 proved yet, so the results below are the earlier version's.
 
 As of 2026-12-25 the readers of line tables, abbreviations, units and the strings and addresses an entry

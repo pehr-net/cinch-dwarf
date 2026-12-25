@@ -5,10 +5,11 @@
 
 import data/core (Err, List, None, Ok, Option, Result, Some)
 import data/list as list
-import data/machine (eq-u64, gt-u64)
-import data/map (Map, empty, insert, lookup)
+import data/machine (eq-u64, ge-u64, gt-u64, le-u64, lt-u64)
+import data/set (Bin, Set, Tip, empty, insert)
 import dwarf/error (AbbreviationTagZero, AttributeFormZero, AttributeNameZero, DuplicateAbbreviationCode, Error, InvalidAbbreviationChildren, UnexpectedEof)
 import dwarf/read (Bad, Got, Part, read-sleb, read-u8, read-uleb, read-uleb16)
+import relation/ord (Ord)
 
 export Spec (..), Abbreviation (..), Abbreviations (..)
 export abbreviations, find
@@ -19,19 +20,35 @@ data Spec = { name: U64, form: U64, constant: Option U64 }
 
 data Abbreviation = { code: U64, tag: U64, children: Bool, specs: List Spec }
 
--- | A unit's shapes by their codes.
-data Abbreviations = { by-code: Map U64 Abbreviation }
+-- | Shapes are ordered by their codes alone, which are what tell a unit's shapes apart.
+instance Ord_Abbreviation: Ord Abbreviation
+  (<) x y = lt-u64 x.code y.code
+  (<=) x y = le-u64 x.code y.code
+  (>) x y = gt-u64 x.code y.code
+  (>=) x y = ge-u64 x.code y.code
+
+-- | A unit's shapes, in a tree that balances itself. Compilers number codes 1, 2, 3 and so on, and
+-- data/map, which does not balance, would hold those as one long chain.
+data Abbreviations = { by-code: Set Abbreviation }
 
 -- | The shape a code names.
 find: Abbreviations -> U64 -> Option Abbreviation
-find t code = lookup code t.by-code
+find t code = coded t.by-code code
+
+coded: Set Abbreviation -> U64 -> Option Abbreviation
+coded m code = case m of
+  Tip -> None
+  Bin _ a l r ->
+    if lt-u64 code a.code then coded l code
+      else if gt-u64 code a.code then coded r code
+      else Some a
 
 -- | The shapes from `p` up to the code 0 that ends them, or to the end of the section.
 abbreviations: Part -> I64 -> Result Error Abbreviations
 abbreviations s p = if 0 <= p && p <= s.to then collect s s.to p empty else Err (UnexpectedEof p)
 
 #[decreases(n - p)]
-collect: Part -> I64 -> I64 -> Map U64 Abbreviation -> Result Error Abbreviations
+collect: Part -> I64 -> I64 -> Set Abbreviation -> Result Error Abbreviations
 collect s n p m =
   if p >= n then Ok (Abbreviations { by-code = m })
     else case read-uleb s p of
@@ -39,9 +56,9 @@ collect s n p m =
       Got code q -> if eq-u64 code 0 then Ok (Abbreviations { by-code = m })
         else case abbreviation s q code of
           Err e -> Err e
-          Ok (a, r) -> case lookup code m of
+          Ok (a, r) -> case coded m code of
             Some _ -> Err (DuplicateAbbreviationCode code)
-            None -> if p < r then collect s n r (insert code a m) else Ok (Abbreviations { by-code = m })
+            None -> if p < r then collect s n r (insert a m) else Ok (Abbreviations { by-code = m })
 
 -- | One shape, from after its code.
 abbreviation: Part -> I64 -> U64 -> Result Error (Abbreviation, I64)
