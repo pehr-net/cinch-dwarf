@@ -105,3 +105,17 @@ The verdict names both tools' versions, and the step fails without either.
 The two dump tools are not asked about other attributes' values or damaged data. For damaged data gimli is
 the only judge, and agreement there proves only agreement. Big-endian data and 4-byte addresses are not
 reached.
+
+## Friction met
+
+What slowed the port, by number in the Cinch Patch Series' friction log
+([friction.md](https://github.com/pehr-net/cinch-patch-series/blob/main/friction.md)). Nothing here was new to it.
+
+- **13**: a reserved word used as a name is never called reserved. It was met with a function named `resolve`
+  and with a parameter named `data`.
+- **37**: a name with a digit after a hyphen, `is-32`, is refused without the rule being named.
+- **38**: a `case` inside a `let` is refused by its layout. The `case` moved to a function of its own.
+- **19**: the prover does not follow a loop's measure through a record's field, so the line table's loops pass
+  the position they go on from as an argument.
+- **118 and 120**: a name used again inside a `let` or a pattern can silently mean the outer one. The library
+  uses no name again, which a text search checks.
