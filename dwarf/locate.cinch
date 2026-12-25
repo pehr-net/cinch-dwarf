@@ -47,19 +47,25 @@ tables s n p size a =
         Refused e -> Refused e
     else Nowhere
 
--- | The rows after `st`, whose position is `p`; `before` is the row before them in the sequence.
+-- | The rows after `st`, whose position is `p`; `before` is the row before them in the sequence. The
+-- row that covers is looked for before the rest is read, so the call to itself comes last and a long
+-- table takes no more stack than a short one.
 #[decreases(n - p)]
 scan: Header -> I64 -> I64 -> U64 -> State -> Option Row -> Place
 scan h n p a st before = case next h st of
   End -> Nowhere
   Fail e -> Refused e
-  RowAt r after ->
-    let kept = if r.end-sequence then None else Some r in
-    let q = after.at in
-    let on = if p < n && p < q then scan h n q a after kept else Nowhere in
-    case before of
-      None -> on
-      Some b -> if ge-u64 a b.address && lt-u64 a r.address then Place h b else on
+  RowAt r after -> case covering before a r.address of
+    Some b -> Place h b
+    None ->
+      let q = after.at in
+      if p < n && p < q then scan h n q a after (if r.end-sequence then None else Some r) else Nowhere
+
+-- | The row `before`, if it covers `a`: from its own address up to the next row's, `to`.
+covering: Option Row -> U64 -> U64 -> Option Row
+covering before a to = case before of
+  None -> None
+  Some b -> if ge-u64 a b.address && lt-u64 a to then Some b else None
 
 -- | The bytes of a name. `line-strings` and `strings` are `.debug_line_str` and `.debug_str`.
 name-text: Part -> Part -> PathName -> Text

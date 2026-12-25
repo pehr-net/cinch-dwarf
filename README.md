@@ -18,7 +18,12 @@ builds of a sample, a Rust program and 9,000 damaged copies, and on the samples 
 proved** (below), for the compiler and options proofs/result.json names. The search for an address's source line
 is covered by those proofs, and for each of 20,678 addresses in the samples it gives the file, line and column that
 llvm-symbolizer gives, or none where that gives none. **Called from Rust and from
-Python**, installed as a wheel and as a crate, it gives the right answer on 41 of 41 cases and leaks nothing.
+Python**, installed as a wheel and as a crate, it gave the right answer on 41 of 41 cases and leaked nothing.
+
+**Found on 2026-12-25: `find-line` runs out of stack on a long line table and stops the whole program**, up
+to and including 60292c2, since `locate/scan` kept some stack for every row. A valid table of a million rows does it.
+The loop has been rewritten; that version has not been built, run or proved again yet. `check-lines`, which reads
+the same table without the search, was not affected.
 
 ## Scope
 

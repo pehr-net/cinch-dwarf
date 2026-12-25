@@ -46,6 +46,8 @@
   {"name": "find-long", "export": "find_line", "args": [{"file": "long-line.bin"}, {"hex": ""}, {"hex": ""}, 1004095, 8, 0], "output_len": 7, "output_sha256": "03aea17d6dd5776249df7e90d6beaf37bac824235cd4c606913fa9bc28ea9106"},
   {"name": "find-long-last", "export": "find_line", "args": [{"file": "long-line.bin"}, {"hex": ""}, {"hex": ""}, 1004096, 8, 0], "output_len": 7, "output_sha256": "b5cc2b97b2e0911db7c7f822822b6175b08fec935e2c2f52d01d969a09c48dff"},
   {"name": "units-long", "export": "check_units", "args": [{"file": "long-flat.bin"}, {"file": "long-abbrev.bin"}, 0], "returns": 0},
-  {"name": "units-deep", "export": "check_units", "args": [{"file": "long-deep.bin"}, {"file": "long-abbrev.bin"}, 0], "returns": 0}
+  {"name": "units-deep", "export": "check_units", "args": [{"file": "long-deep.bin"}, {"file": "long-abbrev.bin"}, 0], "returns": 0},
+  {"name": "lines-long-quiet", "export": "check_lines", "args": [{"file": "long-quiet.bin"}, 8, 0], "returns": 0},
+  {"name": "find-long-quiet", "export": "find_line", "args": [{"file": "long-quiet.bin"}, {"hex": ""}, {"hex": ""}, 4096, 8, 0], "output_len": 7, "output_sha256": "03aea17d6dd5776249df7e90d6beaf37bac824235cd4c606913fa9bc28ea9106"}
  ]
 }
