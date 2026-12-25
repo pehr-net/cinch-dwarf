@@ -302,7 +302,7 @@ def main():
             'suite': 'the DWARF sections of a C sample built every way the compilers here can, of a Rust program, and of damaged copies, read whole and held '
                      'against gimli 0.34.1, which this port follows; the undamaged samples also against GNU readelf, llvm-dwarfdump and llvm-symbolizer',
             **count(len(told), len(questions)), 'date': datetime.datetime.now(datetime.UTC).date().isoformat(),
-            'port_commit': os.environ.get('PORT_COMMIT'),
+            **({'port_commit': os.environ['PORT_COMMIT']} if os.environ.get('PORT_COMMIT') else {}),
             'sections': {'gimli, undamaged': count(sum(n in told for n, _, d in questions if not d), len(questions) - len(samples) * DAMAGED),
                          'gimli, damaged copies': count(sum(n in told for n, _, d in questions if d), len(samples) * DAMAGED),
                          'readelf and llvm-dwarfdump': count(len(apart) if apart or not wrong else len(programs), len(programs)),
