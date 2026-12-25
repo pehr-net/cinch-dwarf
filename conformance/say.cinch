@@ -58,7 +58,7 @@ spaced ws = case ws of
 
 -- Line tables --------------------------------------------------------------------------
 
-name: line/Name -> String
+name: line/PathName -> String
 name x = case x of
   line/Inline s -> string/concat "text " (hex s)
   line/InDebugStr v -> string/concat "str " (number v)
@@ -79,7 +79,7 @@ tables s n p acc =
         if p < h.after then tables s n h.after whole else whole
     else acc
 
-directories: List line/Name -> List String -> List String
+directories: List line/PathName -> List String -> List String
 directories ds acc = case ds of
   Nil -> acc
   Cons d rest -> directories rest (say ["dir", name d] acc)

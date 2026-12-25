@@ -1,21 +1,25 @@
 -- | The tests of dwarf/read and dwarf/line alone, which need no other module of the library. Exit 0
--- when they pass, 1 otherwise, each failure on a line of its own.
+-- when they pass, 1 otherwise, each failure on a line of its own and how many
+-- passed at the end.
 
 import data/core (Cons, List, Nil, None, Some)
 import data/list as list
+import data/machine (wrapping-add-i64)
 import data/string as string
 import tests/check (Outcome)
 import tests/line (line-tests)
 import tests/read (read-tests)
 
-report: List Outcome -> Int -> [IO] Int
-report os worst = case os of
-  Nil -> worst
+report: List Outcome -> I64 -> Int -> [IO] Int
+report os passed worst = case os of
+  Nil -> do
+    _ <- ioWrite (string/to-bytes (string/concat (string/from-i64 passed) " passed\n"))
+    worst
   Cons o rest -> case o.ofail of
-    None -> report rest worst
+    None -> report rest (wrapping-add-i64 passed 1) worst
     Some m -> do
       _ <- ioWrite (string/to-bytes (string/concat-all ["FAIL ", o.oname, ": ", m, "\n"]))
-      report rest 1
+      report rest passed 1
 
 main: [IO] Int
-main = report (list/append (read-tests ()) (line-tests ())) 0
+main = report (list/append (read-tests ()) (line-tests ())) 0 0

@@ -11,7 +11,7 @@ import data/core (Cons, Err, List, Nil, None, Ok, Option, Some)
 import data/machine (eq-u64, ge-u64, lt-u64, wrapping-add-i64, wrapping-sub-u64, wrapping-u64-to-i64)
 import data/string as string
 import dwarf/error (Error)
-import dwarf/line (End, Fail, Header, InDebugLineStr, InDebugStr, InSupplementaryStr, Inline, Name, NotText, Row, RowAt, State, StrOffsetsIndex, header, next, start)
+import dwarf/line (End, Fail, Header, InDebugLineStr, InDebugStr, InSupplementaryStr, Inline, PathName, NotText, Row, RowAt, State, StrOffsetsIndex, header, next, start)
 import dwarf/read (BadPart, GotPart, Part, byte-at, copy-of, read-string)
 
 export Place (..), Text (..)
@@ -59,7 +59,7 @@ scan h n p a st before = case next h st of
       Some b -> if ge-u64 a b.address && lt-u64 a r.address then Place h b else on
 
 -- | The bytes of a name. `line-strings` and `strings` are `.debug_line_str` and `.debug_str`.
-name-text: Part -> Part -> Name -> Text
+name-text: Part -> Part -> PathName -> Text
 name-text line-strings strings x = case x of
   Inline s -> Text (copy-of s)
   InDebugLineStr at -> text-at line-strings at

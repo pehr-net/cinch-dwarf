@@ -17,11 +17,11 @@ import data/nat as nat
 import dwarf/error (AddressOverflow, Error, LineRangeZero, MaximumOperationsPerInstructionZero, MinimumInstructionLengthZero, MissingFileEntryFormatPath, OpcodeBaseZero, UnknownForm, UnknownVersion, UnsupportedSegmentSize)
 import dwarf/read (Bad, BadLength, BadPart, Format, Got, GotLength, GotPart, Part, byte-at, read-address, read-address-size, read-length, read-offset, read-sleb, read-string, read-u8, read-uint, read-uleb, read-uleb16, split)
 
-export Header (..), FileEntry (..), Name (..), Row (..), State (..), Step (..)
+export Header (..), FileEntry (..), PathName (..), Row (..), State (..), Step (..)
 export header, start, next, next-unit
 
 -- | Where a directory's or a file's name is. An index or an offset is into the section named.
-data Name
+data PathName
   | Inline Part
   | InDebugStr U64
   | InDebugLineStr U64
@@ -30,11 +30,11 @@ data Name
   | NotText
 
 -- | `md5` is empty when the table gives none.
-data FileEntry = { name: Name, directory: U64, timestamp: U64, size: U64, md5: Option Part, source: Option Name }
+data FileEntry = { name: PathName, directory: U64, timestamp: U64, size: U64, md5: Option Part, source: Option PathName }
 
 -- | A unit's header. `directories` and `files` are in the table's order: versions 2 to 4 number
 -- them from 1, version 5 from 0. `after` is the position in the section of the next unit.
-data Header = { version: U64, format: Format, address-size: I64, min-length: U64, max-ops: U64, default-stmt: Bool, line-base: I64, line-range: U64, opcode-base: I64, opcode-lengths: Part, directories: List Name, files: List FileEntry, program: Part, after: I64 }
+data Header = { version: U64, format: Format, address-size: I64, min-length: U64, max-ops: U64, default-stmt: Bool, line-base: I64, line-range: U64, opcode-base: I64, opcode-lengths: Part, directories: List PathName, files: List FileEntry, program: Part, after: I64 }
 
 -- | A row, as DWARF 5 section 6.2.2 names its registers. A `line` of 0 means no line, a `column` of 0 the
 -- line's start.
@@ -112,7 +112,7 @@ signed-byte: U64 -> I64
 signed-byte x = let i = wrapping-u64-to-i64 x in if i < 128 then i else wrapping-sub-i64 i 256
 
 -- | The directories and the files.
-tables: Part -> I64 -> U64 -> Format -> Result Error (List Name, List FileEntry)
+tables: Part -> I64 -> U64 -> Format -> Result Error (List PathName, List FileEntry)
 tables h p v f =
   if ge-u64 v 5 then case entries h p f of
       Err e -> Err e
@@ -127,7 +127,7 @@ tables h p v f =
 
 -- | Versions 2 to 4: strings up to an empty one.
 #[decreases(n - p)]
-old-directories: Part -> I64 -> I64 -> List Name -> Result Error (List Name, I64)
+old-directories: Part -> I64 -> I64 -> List PathName -> Result Error (List PathName, I64)
 old-directories h n p acc = case read-string h p of
   BadPart e -> Err e
   GotPart s q -> if s.to <= s.from then Ok (list/reverse acc, q)
@@ -159,7 +159,7 @@ data Column = { content: U64, form: U64 }
 
 -- | A value in a table: only what a column can use is told apart.
 data Value
-  | Text Name
+  | Text PathName
   | Number U64
   | Block Part
   | Unused
@@ -263,7 +263,7 @@ value h p f form =
     else if k == 23 then unused (read-offset h p f)
     else BadValue (UnknownForm form)
 
-named: Got -> (U64 -> Name) -> GotValue
+named: Got -> (U64 -> PathName) -> GotValue
 named g make = case g of
   Bad e -> BadValue e
   Got x q -> GotValue (Text (make x)) q
