@@ -1,0 +1,20 @@
+{
+ "suite": "the DWARF sections of a C sample built every way the compilers here can, of a Rust program, and of damaged copies, read whole and held against gimli 0.34.1, which this port follows; the undamaged samples also against GNU readelf and llvm-dwarfdump",
+ "passed": 9031,
+ "total": 9031,
+ "date": "2026-12-25",
+ "sections": {
+  "gimli, undamaged": {
+   "passed": 31,
+   "total": 31
+  },
+  "gimli, damaged copies": {
+   "passed": 9000,
+   "total": 9000
+  },
+  "readelf and llvm-dwarfdump": {
+   "passed": 30,
+   "total": 30
+  }
+ }
+}

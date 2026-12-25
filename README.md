@@ -12,19 +12,21 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 As of 2026-12-25 the readers of line tables, abbreviations, units and the strings and addresses an entry
 refers to compile with the pinned Cinch and pass their tests by hand. **What it reads
-agrees with three other readers** (conformance/verdict.txt): 2,814,388 lines of answers with gimli's, on 30
+agrees with three other readers** (conformance/verdict.txt): 2.8 million lines of answers with gimli's, on 30
 builds of a sample, a Rust program and 9,000 damaged copies, and on the samples 4,354 rows, 3,272 entries and
-926 names and addresses with GNU readelf and llvm-dwarfdump. **No claim has been checked.** Written and never compiled: the search for an address's source line, the functions for Rust and Python, and the claims to prove with the false
-programs that must be refused. Do not depend on this library yet.
+926 names and addresses with GNU readelf and llvm-dwarfdump. **Its claims are
+proved** (below), for the compiler and options proofs/result.json names. The search for an address's source line
+compiles and is covered by those proofs, but its tests have not run. The functions for Rust and Python are written
+and have never been compiled.
 
 ## Scope
 
 | Part | What is read | State |
 | --- | --- | --- |
 | `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row | Agrees with three other readers |
-| | The row that covers an address | Written, never compiled |
+| | The row that covers an address | Compiles; not tested yet |
 | `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Agrees with three other readers |
-| `.debug_str`, `.debug_line_str` | The names of a line table's files and directories | Written, never compiled |
+| `.debug_str`, `.debug_line_str` | The names of a line table's files and directories | Agrees with three other readers |
 | `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses an entry refers to, numbered ones by the unit's own bases | Agrees with three other readers |
 | 32-bit and 64-bit DWARF, either byte order, addresses of 1, 2, 4 and 8 bytes | | In the readers |
 | Units of versions 2 and 3 | Nothing: refused by their version, though line tables of versions 2 and 3 are read (below) | Left out |
@@ -63,9 +65,9 @@ languages are in `conformance/routes`: sections of one C program that GCC built,
 
 ## Claims
 
-Stated in port.json and **not checked yet**: every byte read is in bounds, nothing faults, every loop
-ends, and no function has an effect or calls C. Each has false programs under `proofs/false` that the
-prover must refuse. That an answer is right is tested, not proved, and no claim bounds time: units that
+Stated in port.json and proved, with the answers in proofs/result.json: every byte read is in bounds, nothing
+faults and every loop ends, on any bytes whatever; and no function has an effect or calls C. The false programs
+under `proofs/false` were each refused. That an answer is right is tested, not proved, and no claim bounds time: units that
 share one abbreviation table each read it again.
 
 ## Conformance
