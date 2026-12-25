@@ -1,6 +1,6 @@
 {
- "date": "2026-12-25T02:08:49-0600",
- "port_commit": "ccb1ea1c4",
+ "date": "2026-12-25T05:25:33-0600",
+ "port_commit": "775b4f0f7",
  "machine": "cinchb",
  "opt": 2,
  "compiler": {
@@ -10,8 +10,8 @@
   "patches": [],
   "tree_diff_sha256": null,
   "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
-  "driver_sha256": "b93744a48bc2e51349ec510b79d5c029804aa725e309d73d6a648676f80b4a82",
-  "driver_key": "d86863c60f5a43dc",
+  "driver_sha256": "dab820ae9922a55e4379c0da7065dc1acdbc0624f1ecfbd74b5f62556c5c4d03",
+  "driver_key": "209eba4a4ccb12fb",
   "target": "x86_64-pc-linux-gnu",
   "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
   "os": "Ubuntu 26.04.1 LTS"
@@ -35,11 +35,11 @@
    "reasons": [],
    "files": {
     "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
-    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/error.cinch": "1f70461f6ac8afd8e9926e406dd8a21681a8ea3e",
     "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
     "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
     "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
-    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/refer.cinch": "ea7e030991e43f0cb2696e77ccc81a3bccf5ed83",
     "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
     "main.cinch": "4d66526e28e277cf48ee57a750daa5d4a92d2d43",
     "proofs/false/effects-ambient/clock-read.cinch": "c0a92283cea64299cfbf759b528c032634e75dbe",
@@ -48,7 +48,7 @@
     "tests/line.cinch": "9edd354013abf361b2f2a7f9624c2c6068fc3bf2",
     "tests/locate.cinch": "019dc4d8a294a740faace57ffa5bdac3b3f18552",
     "tests/read.cinch": "a6f9ec4635db589e4ece8376bdede6fbfce099ba",
-    "tests/refer.cinch": "9d96bbd8080d3131bfb29a1c3219ebdbb6e0a87b",
+    "tests/refer.cinch": "26def8eb4b409c404e896404f12fc90900500077",
     "tests/unit.cinch": "10a2e284d7cd81ee0c43696674415bd93564b950"
    },
    "false": {
@@ -73,11 +73,11 @@
    "reasons": [],
    "files": {
     "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
-    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/error.cinch": "1f70461f6ac8afd8e9926e406dd8a21681a8ea3e",
     "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
     "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
     "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
-    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/refer.cinch": "ea7e030991e43f0cb2696e77ccc81a3bccf5ed83",
     "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
     "main.cinch": "4d66526e28e277cf48ee57a750daa5d4a92d2d43",
     "proofs/false/effects-ambient/clock-read.cinch": "c0a92283cea64299cfbf759b528c032634e75dbe",
@@ -86,7 +86,7 @@
     "tests/line.cinch": "9edd354013abf361b2f2a7f9624c2c6068fc3bf2",
     "tests/locate.cinch": "019dc4d8a294a740faace57ffa5bdac3b3f18552",
     "tests/read.cinch": "a6f9ec4635db589e4ece8376bdede6fbfce099ba",
-    "tests/refer.cinch": "9d96bbd8080d3131bfb29a1c3219ebdbb6e0a87b",
+    "tests/refer.cinch": "26def8eb4b409c404e896404f12fc90900500077",
     "tests/unit.cinch": "10a2e284d7cd81ee0c43696674415bd93564b950"
    },
    "false": {
@@ -111,11 +111,11 @@
    "reasons": [],
    "files": {
     "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
-    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/error.cinch": "1f70461f6ac8afd8e9926e406dd8a21681a8ea3e",
     "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
     "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
     "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
-    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/refer.cinch": "ea7e030991e43f0cb2696e77ccc81a3bccf5ed83",
     "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
     "main.cinch": "4d66526e28e277cf48ee57a750daa5d4a92d2d43",
     "proofs/false/effects-foreign/libc-uses.cinch": "ab34c9025d91ed5418e9fb3e950c949ba283e715",
@@ -124,7 +124,7 @@
     "tests/line.cinch": "9edd354013abf361b2f2a7f9624c2c6068fc3bf2",
     "tests/locate.cinch": "019dc4d8a294a740faace57ffa5bdac3b3f18552",
     "tests/read.cinch": "a6f9ec4635db589e4ece8376bdede6fbfce099ba",
-    "tests/refer.cinch": "9d96bbd8080d3131bfb29a1c3219ebdbb6e0a87b",
+    "tests/refer.cinch": "26def8eb4b409c404e896404f12fc90900500077",
     "tests/unit.cinch": "10a2e284d7cd81ee0c43696674415bd93564b950"
    },
    "false": {
@@ -138,11 +138,11 @@
    "obligations": null,
    "files": {
     "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
-    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/error.cinch": "1f70461f6ac8afd8e9926e406dd8a21681a8ea3e",
     "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
     "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
     "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
-    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/refer.cinch": "ea7e030991e43f0cb2696e77ccc81a3bccf5ed83",
     "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
     "proofs/check/library.cinch": "0e66cc204bd2eea088cbf9c43688fd67d7713456",
     "proofs/false/parser-bounds/byte-read.cinch": "61ac6ffa3490491f345c3bc0c6c57b90f03fcb15",
@@ -163,11 +163,11 @@
    "obligations": null,
    "files": {
     "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
-    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/error.cinch": "1f70461f6ac8afd8e9926e406dd8a21681a8ea3e",
     "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
     "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
     "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
-    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/refer.cinch": "ea7e030991e43f0cb2696e77ccc81a3bccf5ed83",
     "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
     "proofs/check/library.cinch": "0e66cc204bd2eea088cbf9c43688fd67d7713456",
     "proofs/false/parser-no-fault/divide-by-zero.cinch": "7b081d1c45b727e8ad5104f3a3528975a7b82c93",
@@ -186,11 +186,11 @@
    "obligations": null,
    "files": {
     "dwarf/abbrev.cinch": "cdd1402e9011df514165707f156de5e6acad6826",
-    "dwarf/error.cinch": "cb596526b1d3b5d11c9603cf74060f230123b263",
+    "dwarf/error.cinch": "1f70461f6ac8afd8e9926e406dd8a21681a8ea3e",
     "dwarf/line.cinch": "4223cde2d8cbecddb1f0ed2c80654ff7bfbd58d6",
     "dwarf/locate.cinch": "fc40970aa74b211b159820f5798a9b7ee5c17fe3",
     "dwarf/read.cinch": "978531f05f608468700e67d0fae813047daa594d",
-    "dwarf/refer.cinch": "8610237584b1aed9ce4bfe80b0578318373b1340",
+    "dwarf/refer.cinch": "ea7e030991e43f0cb2696e77ccc81a3bccf5ed83",
     "dwarf/unit.cinch": "32068f60ea44b3f12ce4a701d61e234b8f05bee9",
     "proofs/check/library.cinch": "0e66cc204bd2eea088cbf9c43688fd67d7713456",
     "proofs/false/parser-terminates/leb-uncounted.cinch": "905009b75394aaf4a72c8fc932f52f6233c2189c",

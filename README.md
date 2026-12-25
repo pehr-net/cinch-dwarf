@@ -16,8 +16,8 @@ agrees with three other readers** (conformance/verdict.txt): 2.8 million lines o
 builds of a sample, a Rust program and 9,000 damaged copies, and on the samples 4,354 rows, 3,272 entries and
 926 names and addresses with GNU readelf and llvm-dwarfdump. **Its claims are
 proved** (below), for the compiler and options proofs/result.json names. The search for an address's source line
-is covered by those proofs and passes its tests by hand, and no other reader has judged it. The functions for Rust and Python are written
-and have never been compiled.
+is covered by those proofs and passes its tests by hand, and no other reader has judged it. **Called from Rust and from
+Python**, installed as a wheel and as a crate, it gives the right answer on 41 of 41 cases and leaks nothing.
 
 ## Scope
 
@@ -61,8 +61,9 @@ each to its file. No text of the DWARF standard is copied.
 ## From Rust and Python
 
 `cinch-dwarf.cinch` exports three functions: `find_line`, `check_lines` and `check_units`
-([docs/package-readme.md](docs/package-readme.md)). Not built yet. The cases that must pass from both
-languages are in `conformance/routes`: sections of one C program that GCC built, with the lines GNU
+([docs/package-readme.md](docs/package-readme.md)). The wheel is 350 KB and the
+crate 415 KB, neither published. The 41 cases that pass from both languages are in `conformance/routes`, with the
+run's result: sections of one C program that GCC built, with the lines GNU
 `readelf` and `addr2line` give for its addresses, and an input written by hand for each refusal code.
 
 ## Claims
