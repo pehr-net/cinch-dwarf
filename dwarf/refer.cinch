@@ -16,7 +16,7 @@ import dwarf/read (Bad, BadPart, Dwarf32, Dwarf64, Format, Got, GotPart, Part, r
 import dwarf/unit (AddressIndex, Address, Attribute, Entry, Header, InDebugLineStr, InDebugStr, SectionOffset, StrOffsetsIndex, Text, Value)
 
 export Sections (..), Bases (..), Referred (..)
-export bases, resolve
+export bases, follow
 
 -- | The sections referred to; an empty part for one the file does not have.
 data Sections = { strings: Part, line-strings: Part, string-offsets: Part, addresses: Part }
@@ -53,8 +53,8 @@ based name v b = case v of
 
 -- | What a value of the unit `h` refers to. A string or an address that the entry holds itself is
 -- given as it is.
-resolve: Sections -> Header -> Bases -> Value -> Referred
-resolve s h b v = case v of
+follow: Sections -> Header -> Bases -> Value -> Referred
+follow s h b v = case v of
   Text x -> StringAt x
   InDebugStr at -> string-of (read-string-at s.strings at)
   InDebugLineStr at -> string-of (read-string-at s.line-strings at)

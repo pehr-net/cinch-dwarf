@@ -5,7 +5,7 @@ import data/string (String)
 import data/string as string
 import dwarf/error (error-text)
 import dwarf/read (Dwarf32, Dwarf64, Format, Part, copy-of, part-of)
-import dwarf/refer (AddressIs, BadReference, Bases, Neither, Sections, StringAt, bases, resolve)
+import dwarf/refer (AddressIs, BadReference, Bases, Neither, Sections, StringAt, bases, follow)
 import dwarf/unit (AddressIndex, Address, Attribute, Compilation, Data4, Entry, Header, InDebugLineStr, InDebugStr, InSupplementaryStr, SectionOffset, StrOffsetsIndex, Value)
 import tests/check (Outcome, expect-text, outcome, unhex)
 
@@ -34,7 +34,7 @@ given = bases (Entry { offset = 12, depth = 0, tag = 17, children = False, attri
   Attribute { name = 114, form = 6, value = Data4 3 }] })
 
 asked: Format -> I64 -> Bases -> Value -> String
-asked f size b v = case resolve sections (header f size) b v of
+asked f size b v = case follow sections (header f size) b v of
   StringAt s -> string/concat "string " (text s)
   AddressIs a -> string/concat "address " (string/from-u64 a)
   Neither -> "neither"

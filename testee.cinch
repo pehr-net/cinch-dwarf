@@ -97,7 +97,7 @@ referred: refer/Sections -> refer/Bases -> unit/Header -> unit/Value -> List Str
 referred others b h v = case v of
   unit/Text _ -> []
   unit/Address _ -> []
-  _ -> case refer/resolve others h b v of
+  _ -> case refer/follow others h b v of
     refer/StringAt s -> ["=", hex s]
     refer/AddressIs a -> ["=", number a]
     refer/Neither -> []
