@@ -59,7 +59,7 @@ code e = case e of
   UnsupportedOffset -> 24
 
 lent-part: RawPtr U8 -> I64 -> I64 -> Part
-lent-part data len big = part-of (lent-bytes data len) (big /= 0)
+lent-part at len big = part-of (lent-bytes at len) (big /= 0)
 
 check-lines: RawPtr U8 -> I64 -> I64 -> I64 -> I64
 check-lines lines lines-len address-size big =
