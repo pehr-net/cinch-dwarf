@@ -253,8 +253,8 @@ def main():
                          'readelf and llvm-dwarfdump': count(len(apart) if apart or not wrong else len(programs), len(programs)),
                          'refused by this library\'s own rule, no judge asked, not in the total': count(own_wrong.total(), own.total())}}, indent=1) + '\n')
     differ += wrong
-    if own_wrong:
-        differ.append(f'refusals of our own rule not made: {dict(own_wrong)}')
+    if own_wrong.total():
+        differ.append(f'refusals of our own rule not made: {dict(+own_wrong)}')
     for d in differ[:20]:
         print('DIFFERS', d[:400])
     if differ or len(refusals) < 8:
