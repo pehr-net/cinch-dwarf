@@ -1,6 +1,7 @@
 //! What gimli reads in a directory of raw sections (`line`, `abbrev`, `info`, and `str`,
 //! `line_str`, `str_offsets` and `addr`, which attributes refer to), written as testee.cinch writes it: every line table, then every unit with its entries. gimli reads units of
-//! versions 2 and 3 and this library refuses them, so this program refuses them too.
+//! versions 2 and 3, and counts from 0 where a unit does not say where its numbered strings (from
+//! version 5) and addresses count from; this library refuses both, so this program refuses them too.
 
 use gimli::{AttributeValue as V, DebugAbbrev, DebugAddr, DebugAddrBase, DebugInfo, DebugLine, DebugLineOffset, DebugLineStr, DebugStr, DebugStrOffsets, DebugStrOffsetsBase, EndianSlice, Format, Reader, RunTimeEndian, UnitType};
 use std::fmt::Write as _;
@@ -96,15 +97,21 @@ fn lines(section: &[u8], order: RunTimeEndian, out: &mut String) {
 struct Others<'a> { strings: DebugStr<R<'a>>, line_strings: DebugLineStr<R<'a>>, offsets: DebugStrOffsets<R<'a>>, addresses: DebugAddr<R<'a>> }
 
 /// Where a unit's numbers count from, by its first entry, as gimli's Unit::new takes them.
-struct Bases { strings: DebugStrOffsetsBase, addresses: DebugAddrBase }
+struct Bases { strings: Option<DebugStrOffsetsBase>, addresses: Option<DebugAddrBase> }
 
 /// What a value refers to outside its entry, after " = ".
 fn referred(o: &Others, b: &Bases, e: gimli::Encoding, v: V<R>) -> String {
+    match v {
+        V::DebugStrOffsetsIndex(_) if b.strings.is_none() && e.version == 5 => return " = MissingBase".to_string(),
+        V::DebugAddrIndex(_) if b.addresses.is_none() => return " = MissingBase".to_string(),
+        _ => {}
+    }
+    let (strings, addresses) = (b.strings.unwrap_or(DebugStrOffsetsBase(0)), b.addresses.unwrap_or(DebugAddrBase(0)));
     let said = match v {
         V::DebugStrRef(at) => o.strings.get_str(at).map(|s| hex(&s)),
         V::DebugLineStrRef(at) => o.line_strings.get_str(at).map(|s| hex(&s)),
-        V::DebugStrOffsetsIndex(i) => o.offsets.get_str_offset(e.format, b.strings, i).and_then(|at| o.strings.get_str(at)).map(|s| hex(&s)),
-        V::DebugAddrIndex(i) => o.addresses.get_address(e.address_size, b.addresses, i).map(|a| a.to_string()),
+        V::DebugStrOffsetsIndex(i) => o.offsets.get_str_offset(e.format, strings, i).and_then(|at| o.strings.get_str(at)).map(|s| hex(&s)),
+        V::DebugAddrIndex(i) => o.addresses.get_address(e.address_size, addresses, i).map(|a| a.to_string()),
         _ => return String::new(),
     };
     format!(" = {}", said.unwrap_or_else(error))
@@ -150,9 +157,9 @@ fn units(section: &[u8], abbrev: &[u8], others: &Others, order: RunTimeEndian, o
             if let Err(x) = raw.read_entry(&mut e) { let _ = writeln!(out, "entry {}", error(x)); break; }
             let _ = writeln!(out, "entry {} {} {} {}", e.offset().0, e.depth(), e.tag().0, e.has_children() as u8);
             let bases = bases.get_or_insert_with(|| {
-                let mut b = Bases { strings: DebugStrOffsetsBase(0), addresses: DebugAddrBase(0) };
+                let mut b = Bases { strings: None, addresses: None };
                 for a in e.attrs() {
-                    match a.value() { V::DebugStrOffsetsBase(x) => b.strings = x, V::DebugAddrBase(x) => b.addresses = x, _ => {} }
+                    match a.value() { V::DebugStrOffsetsBase(x) => b.strings = Some(x), V::DebugAddrBase(x) => b.addresses = Some(x), _ => {} }
                 }
                 b
             });

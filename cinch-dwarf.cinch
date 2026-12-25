@@ -19,13 +19,13 @@
 -- 15 an abbreviation code used twice, 16 an abbreviation with no tag, 17 a children flag neither 0
 -- nor 1, 18 an attribute with no name, 19 one with no form, 20 an abbreviation code not in the
 -- table, 21 a constant missing from its abbreviation, 22 an unknown unit type, 23 a file's name that
--- is missing or in a section not given, 24 a number too large to be a place in a section, which none of
--- the three functions meets.
+-- is missing or in a section not given, 24 a number too large to be a place in a section and 25 a
+-- numbered string or address with nothing to count from, neither of which the three functions meet.
 
 import data/core (Err, Ok)
 import data/machine (wrapping-i64-to-u64, wrapping-sub-i64, wrapping-u64-to-i64)
 import dwarf/abbrev (Abbreviations, abbreviations)
-import dwarf/error (AbbreviationTagZero, AddressOverflow, AttributeFormZero, AttributeNameZero, BadSignedLeb128, BadUnsignedLeb128, DuplicateAbbreviationCode, Error, InvalidAbbreviationChildren, InvalidAbbreviationCode, InvalidImplicitConst, LineRangeZero, MaximumOperationsPerInstructionZero, MinimumInstructionLengthZero, MissingFileEntryFormatPath, OpcodeBaseZero, UnexpectedEof, UnknownForm, UnknownReservedLength, UnknownUnitType, UnknownVersion, UnsupportedAddressSize, UnsupportedOffset, UnsupportedSegmentSize)
+import dwarf/error (AbbreviationTagZero, AddressOverflow, AttributeFormZero, AttributeNameZero, BadSignedLeb128, BadUnsignedLeb128, DuplicateAbbreviationCode, Error, InvalidAbbreviationChildren, InvalidAbbreviationCode, InvalidImplicitConst, LineRangeZero, MaximumOperationsPerInstructionZero, MinimumInstructionLengthZero, MissingBase, MissingFileEntryFormatPath, OpcodeBaseZero, UnexpectedEof, UnknownForm, UnknownReservedLength, UnknownUnitType, UnknownVersion, UnsupportedAddressSize, UnsupportedOffset, UnsupportedSegmentSize)
 import dwarf/line as line
 import dwarf/locate as locate
 import dwarf/read (Part, part-of)
@@ -57,6 +57,7 @@ code e = case e of
   InvalidImplicitConst -> 21
   UnknownUnitType _ -> 22
   UnsupportedOffset -> 24
+  MissingBase -> 25
 
 lent-part: RawPtr U8 -> I64 -> I64 -> Part
 lent-part at len big = part-of (lent-bytes at len) (big /= 0)

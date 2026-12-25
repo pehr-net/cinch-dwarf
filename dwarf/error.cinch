@@ -1,6 +1,6 @@
 -- | Why DWARF data was refused. The variants are gimli's (`Error`), so that the two can be compared
 -- refusal by refusal; a number carried is the value found, except in `UnexpectedEof`, which
--- carries the position in the section where the read that ran out began.
+-- carries the position in the section where the read that ran out began. `MissingBase` is ours.
 --
 -- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/mod.rs.
 
@@ -33,6 +33,7 @@ data Error
   | InvalidImplicitConst
   | UnknownUnitType U64
   | UnsupportedOffset
+  | MissingBase
 
 with-number: String -> U64 -> String
 with-number name x = string/concat-all [name, "(", string/from-u64 x, ")"]
@@ -63,3 +64,4 @@ error-text e = case e of
   InvalidImplicitConst -> "InvalidImplicitConst"
   UnknownUnitType x -> with-number "UnknownUnitType" x
   UnsupportedOffset -> "UnsupportedOffset"
+  MissingBase -> "MissingBase"

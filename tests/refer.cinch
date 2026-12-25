@@ -5,8 +5,8 @@ import data/string (String)
 import data/string as string
 import dwarf/error (error-text)
 import dwarf/read (Dwarf32, Dwarf64, Format, Part, copy-of, part-of)
-import dwarf/refer (AddressIs, BadReference, Bases, Neither, Sections, StringAt, bases, follow)
-import dwarf/unit (AddressIndex, Address, Attribute, Compilation, Data4, Entry, Header, InDebugLineStr, InDebugStr, InSupplementaryStr, SectionOffset, StrOffsetsIndex, Value)
+import dwarf/refer (AddressIs, BadReference, Bases, Neither, Referred, Sections, StringAt, bases, follow)
+import dwarf/unit (AddressIndex, Address, Attribute, Compilation, Data4, Entry, Header, Kind, InDebugLineStr, InDebugStr, InSupplementaryStr, SectionOffset, SplitCompilation, StrOffsetsIndex, Value)
 import tests/check (Outcome, expect-text, outcome, unhex)
 
 export refer-tests
@@ -21,9 +21,9 @@ sections = Sections {
   strings = part "610062630064", line-strings = part "6500",
   string-offsets = part "0000000000000000020000000000000009000000", addresses = part "0000000034127856" }
 
-header: Format -> I64 -> Header
-header f size = Header {
-  version = 5, format = f, address-size = size, kind = Compilation, abbreviations-at = 0, at = 0,
+header: U64 -> Kind -> Format -> I64 -> Header
+header version kind f size = Header {
+  version = version, format = f, address-size = size, kind = kind, abbreviations-at = 0, at = 0,
   entries = part "", after = 0 }
 
 -- | The first entry's bases: strings from 8, addresses from 4, and a plain number that is no base.
@@ -34,7 +34,10 @@ given = bases (Entry { offset = 12, depth = 0, tag = 17, children = False, attri
   Attribute { name = 114, form = 6, value = Data4 3 }] })
 
 asked: Format -> I64 -> Bases -> Value -> String
-asked f size b v = case follow sections (header f size) b v of
+asked f size b v = said (follow sections (header 5 Compilation f size) b v)
+
+said: Referred -> String
+said r = case r of
   StringAt s -> string/concat "string " (text s)
   AddressIs a -> string/concat "address " (string/from-u64 a)
   Neither -> "neither"
@@ -48,8 +51,12 @@ text s = case string/from-bytes (copy-of s) of
 ask: Value -> String
 ask v = asked Dwarf32 2 given v
 
-at-zero: Bases
-at-zero = Bases { strings-from = 0, addresses-from = 0 }
+-- | The bases of a first entry that gives none.
+no-bases: Bases
+no-bases = bases (Entry { offset = 12, depth = 0, tag = 17, children = False, attributes = [] })
+
+without: U64 -> Kind -> Value -> String
+without version kind v = said (follow sections (header version kind Dwarf32 2) no-bases v)
 
 refer-tests: Unit -> List Outcome
 refer-tests _ = [
@@ -68,11 +75,18 @@ refer-tests _ = [
     expect-text "strx 1" (ask (StrOffsetsIndex 1)) "string a",
     expect-text "strx 2, which points past the strings" (ask (StrOffsetsIndex 2)) "UnexpectedEof",
     expect-text "strx 3, past the offsets" (ask (StrOffsetsIndex 3)) "UnexpectedEof",
-    expect-text "strx 0 with no base" (asked Dwarf32 2 at-zero (StrOffsetsIndex 0)) "string a",
     expect-text "strx 0 in 64-bit DWARF" (asked Dwarf64 2 given (StrOffsetsIndex 0)) "string bc",
-    expect-text "a base past the section" (asked Dwarf32 2 (Bases { strings-from = 21, addresses-from = 0 }) (StrOffsetsIndex 0)) "UnexpectedEof",
+    expect-text "a base past the section" (asked Dwarf32 2 (Bases { strings-from = Some 21, addresses-from = None }) (StrOffsetsIndex 0)) "UnexpectedEof",
     expect-text "the largest number that fits" (ask (StrOffsetsIndex 4611686018427387903)) "UnexpectedEof",
     expect-text "the first that does not" (ask (StrOffsetsIndex 4611686018427387904)) "UnsupportedOffset"
+  ],
+  outcome "numbers with nothing to count from" [
+    expect-text "a split unit's string" (without 5 (SplitCompilation 7) (StrOffsetsIndex 0)) "MissingBase",
+    expect-text "a split unit's address" (without 5 (SplitCompilation 7) (AddressIndex 0)) "MissingBase",
+    expect-text "an ordinary unit's string" (without 5 Compilation (StrOffsetsIndex 0)) "MissingBase",
+    expect-text "a string before version 5, from the start" (without 4 Compilation (StrOffsetsIndex 0)) "string a",
+    expect-text "an address before version 5" (without 4 Compilation (AddressIndex 0)) "MissingBase",
+    expect-text "a split unit's string by its place" (without 5 (SplitCompilation 7) (InDebugStr 2)) "string bc"
   ],
   outcome "addresses" [
     expect-text "an address in the entry" (ask (Address 7)) "address 7",

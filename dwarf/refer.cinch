@@ -9,9 +9,9 @@
 -- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/str.rs, src/read/addr.rs, and from
 -- src/read/dwarf.rs `attr_string`, `attr_address` and the bases of `Unit::new`.
 
-import data/core (Cons, List, Nil)
+import data/core (Cons, List, Nil, None, Option, Some)
 import data/machine (eq-u64, gt-u64, wrapping-add-i64, wrapping-add-u64, wrapping-i64-to-u64, wrapping-mul-u64, wrapping-sub-i64, wrapping-sub-u64, wrapping-u64-to-i64)
-import dwarf/error (Error, UnexpectedEof, UnsupportedOffset)
+import dwarf/error (Error, MissingBase, UnexpectedEof, UnsupportedOffset)
 import dwarf/read (Bad, BadPart, Dwarf32, Dwarf64, Format, Got, GotPart, Part, read-address, read-offset, read-string-at)
 import dwarf/unit (AddressIndex, Address, Attribute, Entry, Header, InDebugLineStr, InDebugStr, SectionOffset, StrOffsetsIndex, Text, Value)
 
@@ -21,8 +21,9 @@ export bases, follow
 -- | The sections referred to; an empty part for one the file does not have.
 data Sections = { strings: Part, line-strings: Part, string-offsets: Part, addresses: Part }
 
--- | Where a unit's numbers count from, in `.debug_str_offsets` and in `.debug_addr`.
-data Bases = { strings-from: U64, addresses-from: U64 }
+-- | Where a unit's numbers count from, in `.debug_str_offsets` and in `.debug_addr`; `None` where the
+-- unit does not say.
+data Bases = { strings-from: Option U64, addresses-from: Option U64 }
 
 -- | A string's bytes without the zero that ends them, an address, `Neither` for a value that is not
 -- one or is in a supplementary file, or why it cannot be read.
@@ -32,11 +33,11 @@ data Referred
   | Neither
   | BadReference Error
 
--- | The bases that a unit's first entry gives, 0 for one it does not. The first unit of a split
--- file (`.dwo`) counts strings from after the section's header without saying so, and is read
--- wrongly here.
+-- | The bases that a unit's first entry gives. A split unit (`.dwo`) gives none: its strings count from
+-- after a header whose size it leaves to the reader, and its addresses from a base in the skeleton
+-- unit of the program's own file. A caller who has that base can put it in.
 bases: Entry -> Bases
-bases x = bases-from x.attributes (Bases { strings-from = 0, addresses-from = 0 })
+bases x = bases-from x.attributes (Bases { strings-from = None, addresses-from = None })
 
 bases-from: List Attribute -> Bases -> Bases
 bases-from xs b = case xs of
@@ -46,21 +47,26 @@ bases-from xs b = case xs of
 based: U64 -> Value -> Bases -> Bases
 based name v b = case v of
   SectionOffset at ->
-    if eq-u64 name 114 then Bases { strings-from = at, addresses-from = b.addresses-from }
-      else if eq-u64 name 115 || eq-u64 name 8499 then Bases { strings-from = b.strings-from, addresses-from = at }
+    if eq-u64 name 114 then Bases { strings-from = Some at, addresses-from = b.addresses-from }
+      else if eq-u64 name 115 || eq-u64 name 8499 then Bases { strings-from = b.strings-from, addresses-from = Some at }
       else b
   _ -> b
 
 -- | What a value of the unit `h` refers to. A string or an address that the entry holds itself is
--- given as it is.
+-- given as it is. A number is refused with `MissingBase` where nothing says what it counts from. A
+-- string's number before version 5 counts from the section's start, since that section has no header.
 follow: Sections -> Header -> Bases -> Value -> Referred
 follow s h b v = case v of
   Text x -> StringAt x
   InDebugStr at -> string-of (read-string-at s.strings at)
   InDebugLineStr at -> string-of (read-string-at s.line-strings at)
-  StrOffsetsIndex i -> numbered-string s h.format b.strings-from i
+  StrOffsetsIndex i -> case b.strings-from of
+    Some base -> numbered-string s h.format base i
+    None -> if eq-u64 h.version 5 then BadReference MissingBase else numbered-string s h.format 0 i
   Address a -> AddressIs a
-  AddressIndex i -> numbered-address s.addresses h.address-size b.addresses-from i
+  AddressIndex i -> case b.addresses-from of
+    Some base -> numbered-address s.addresses h.address-size base i
+    None -> BadReference MissingBase
   _ -> Neither
 
 string-of: GotPart -> Referred

@@ -207,6 +207,19 @@
     "assumed": "64-bit Linux",
     "relied_on_by": "every claim",
     "tested": "the test suite and conformance, on the test machines only"
+   },
+   "source-meaning": {
+    "relied_on_by": "every claim"
+   },
+   "termination-checker": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault",
+     "parser/terminates"
+    ]
+   },
+   "new-buffer-is-zero": {
+    "not_relied_on": "no claim here is about the bytes of an output. By reading, the two new buffers with a size, copy-of's and the path's in dwarf/locate, are written whole"
    }
   },
   "isolation": {

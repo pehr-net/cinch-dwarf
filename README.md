@@ -51,9 +51,11 @@ each to its file. No text of the DWARF standard is copied.
 
 - Units of versions 2 and 3 are refused with `UnknownVersion`.
 - A file named by the instruction `DW_LNE_define_file` is read and not added to the header's files.
-- **A split file (`.dwo`) of version 5 gets wrong strings.** Its strings are numbered from after a header
-  whose size it does not state. gimli allows for that when told the file is split; `dwarf/refer` counts
-  from 0.
+- A numbered string or address is refused with `MissingBase` where the unit does not say what its numbers
+  count from; gimli counts from 0. **So a split file (`.dwo`) of version 5 has its numbered strings
+  refused**, though gimli reads them when told the file is split. A split unit's numbered addresses
+  count from a base in the program's own file, and are refused too unless the caller gives that base.
+  Strings numbered before version 5 count from 0, as in gimli.
 - Finding the row that covers an address is ours; gimli leaves it to its callers.
 
 ## From Rust and Python
