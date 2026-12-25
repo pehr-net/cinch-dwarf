@@ -2,7 +2,8 @@
 -- depth in the tree and its attributes' values as stored.
 --
 -- `header` reads one unit's header; `start` and `next` then give its entries one at a time, each with a list
--- of its attributes. `open` and `visit` give the same without the list, to a function of the caller's.
+-- of its attributes. For the same without the list, `open` gives an entry with its attributes' shapes, `attribute`
+-- one value for a shape, and `past` the state after the last.
 -- An offset into another section, or an index into one, stays that number here. Versions 4 and 5 are
 -- read; a unit of version 2 or 3 is refused by its version.
 --
@@ -15,8 +16,8 @@ import dwarf/abbrev (Abbreviations, Spec, find)
 import dwarf/error (Error, InvalidAbbreviationCode, InvalidImplicitConst, UnexpectedEof, UnknownForm, UnknownUnitType, UnknownVersion, UnsupportedAddressSize)
 import dwarf/read (Bad, BadLength, BadPart, Dwarf32, Dwarf64, Format, Got, GotLength, GotPart, Part, four-at, in-part, read-address-size, read-length, read-offset, read-sleb, read-string, read-u8, read-uint, read-uleb, read-uleb16, split, two-at)
 
-export Kind (..), Header (..), Value (..), Attribute (..), Entry (..), State (..), Step (..), Head (..), Opened (..)
-export header, start, next, open, visit
+export Kind (..), Header (..), Value (..), Attribute (..), Entry (..), State (..), Step (..), Head (..), Opened (..), GotValue (..)
+export header, start, next, open, attribute, past
 
 -- | What a unit holds. A type unit's numbers are its signature and the offset of its type within
 -- the unit; a skeleton's and a split unit's is the number that pairs them.
@@ -73,7 +74,7 @@ data Step
   | End
   | Fail Error
 
--- | An entry whose attributes `visit` still has to read: their shapes, and where their values start. A
+-- | An entry whose attributes are still to be read: their shapes, and where the first value starts. A
 -- `tag` of 0 is the null entry, which has none.
 data Head = { offset: I64, depth: I64, tag: U64, children: Bool, specs: List Spec, values: I64 }
 
@@ -82,6 +83,7 @@ data Opened
   | Closed
   | Unopened Error
 
+-- | A value and the position after it.
 data GotValue
   | GotValue Value I64
   | BadValue Error
@@ -176,18 +178,14 @@ open h shapes st =
             None -> Unopened (InvalidAbbreviationCode code)
             Some a -> Opened (Head { offset = offset, depth = st.depth, tag = a.tag, children = a.children, specs = a.specs, values = q })
 
--- | Give each attribute's name, form and value to `f`, in order, with what `f` made of the ones before it,
--- and answer with what it made in the end and the state after the entry. When a value cannot be read the
--- answer is the refusal alone, though `f` has seen the attributes in front of it.
-visit: Header -> Head -> (a -> U64 -> U64 -> Value -> a) -> a -> Result Error (a, State)
-visit h x f made = visit-from h x f x.specs x.values made
+-- | The value at `p` of the attribute that `s` shapes, and the position after it. The first value is at the
+-- `values` of the entry's `Head`, and each attribute's shape is the next of its `specs`.
+attribute: Header -> Spec -> I64 -> GotValue
+attribute h s p = value h p s s.form
 
-visit-from: Header -> Head -> (a -> U64 -> U64 -> Value -> a) -> List Spec -> I64 -> a -> Result Error (a, State)
-visit-from h x f specs p made = case specs of
-  Nil -> Ok (made, State { at = p, depth = beyond x })
-  Cons s rest -> case value h p s s.form of
-    BadValue e -> Err e
-    GotValue v q -> visit-from h x f rest q (f made s.name s.form v)
+-- | The state after an entry whose last value ends at `p`.
+past: Head -> I64 -> State
+past x p = State { at = p, depth = beyond x }
 
 -- | The depth of the entry after this one.
 beyond: Head -> I64

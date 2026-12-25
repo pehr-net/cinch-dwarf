@@ -12,7 +12,7 @@
 --              of attributes and the sum of the entries' offsets in the section. This library makes a
 --              list for each entry, and gimli fills one buffer again and again (`read_entry`).
 --   attributes the same without a list or a buffer: each attribute is handed on when it is read, by
---              `visit` here and `read_attribute` in gimli. pyelftools has no such call and is left out.
+--              `attribute` here and `read_attribute` in gimli. pyelftools has no such call and is left out.
 --
 -- The input is a directory of sections that bench/input.py takes from a Rust program; it is the one
 -- argument. The loops of gimli and of pyelftools are in their own languages
@@ -34,7 +34,7 @@ import data/machine (eq-u64, wrapping-add-i64, wrapping-sub-i64, wrapping-u64-to
 import data/nat as nat
 import data/string (String)
 import data/string as string
-import dwarf/abbrev (Abbreviations, abbreviations)
+import dwarf/abbrev (Abbreviations, Spec, abbreviations)
 import dwarf/line as line
 import dwarf/read (Part, part-of)
 import dwarf/unit as unit
@@ -101,7 +101,7 @@ entries h a n p st sum = case unit/next h a st of
     let q = after.at in
     if p < n && p < q then entries h a n q after more else more
 
--- | `units` and `entries` again, through `open` and `visit`.
+-- | `units` and `entries` again, through `open` and `attribute`.
 #[decreases(n - p)]
 visited: Part -> Part -> I64 -> I64 -> I64 -> I64
 visited s shapes n p sum =
@@ -120,11 +120,21 @@ visits: unit/Header -> Abbreviations -> I64 -> I64 -> unit/State -> I64 -> I64
 visits h a n p st sum = case unit/open h a st of
   unit/Closed -> sum
   unit/Unopened _ -> -1
-  unit/Opened x -> case unit/visit h x (\k _ _ _ -> wrapping-add-i64 k 1) (if eq-u64 x.tag 0 then sum else wrapping-add-i64 sum (wrapping-add-i64 h.at x.offset)) of
-    Err _ -> -1
-    Ok (more, after) ->
-      let q = after.at in
-      if p < n && p < q then visits h a n q after more else more
+  unit/Opened x -> case each h x.specs x.values (if eq-u64 x.tag 0 then sum else wrapping-add-i64 sum (wrapping-add-i64 h.at x.offset)) of
+    Unread -> -1
+    AllRead more q -> if p < n && p < q then visits h a n q (unit/past x q) more else more
+
+-- | The sum with an entry's attributes counted, each as it is read, and the position after the last.
+data Each
+  | AllRead I64 I64
+  | Unread
+
+each: unit/Header -> List Spec -> I64 -> I64 -> Each
+each h specs p sum = case specs of
+  Nil -> AllRead sum p
+  Cons s rest -> case unit/attribute h s p of
+    unit/BadValue _ -> Unread
+    unit/GotValue _ q -> each h rest q (wrapping-add-i64 sum 1)
 
 count: List unit/Attribute -> I64 -> I64
 count xs n = case xs of
