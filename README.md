@@ -10,17 +10,10 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 ## Status
 
-**Fixed here, not yet tried: a crash found on 2026-12-25.** Up to 60292c2, `find-line` stopped the calling
-program on a valid line table with very many rows: from about 21,700 on a 2 MiB stack and 87,200 on an 8 MiB
-one. Its search has been rewritten to take no stack for each row. Two more places took stack for each item
-and are rewritten too: an abbreviation table's shapes, which compilers number in order (`check-units`), and the
-directories of a version 5 line table (both line calls). That version has not been built, run or
-proved yet, so the results below are the earlier version's.
-
-**`check-units` has a like fault with very many abbreviations** numbered in order, as compilers number them: called
-from Python on a 2 MiB stack, a table of 18,500 was answered, in 26 seconds, and one of 18,750 crashed. On 8 MiB
-32,000 were answered, in 93 seconds, and more were not tried to the end. The time grows with the square of their
-number. Until it is fixed, refuse a `.debug_abbrev` section of more than 80,000 bytes, since each takes at least five.
+**Two crashes found on 2026-12-25 are fixed here.** Up to 60292c2, `find-line` stopped the calling program on a valid
+line table of very many rows (about 21,700 on a 2 MiB stack, 87,200 on 8 MiB), and `check-units` on very many
+abbreviations (about 18,600 on 2 MiB). Both now pass cases of a million bytes, called from Rust and Python (52 of 52
+cases). The comparison and the proofs below are still the earlier version's, and have to be run again.
 
 As of 2026-12-25 the readers of line tables, abbreviations, units and the strings and addresses an entry
 refers to compile with the pinned Cinch and pass their tests by hand. **What it reads

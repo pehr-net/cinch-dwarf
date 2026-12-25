@@ -1,8 +1,8 @@
-30 samples, the reference program and 9000 damaged copies: 2810690 lines of gimli's compared, 19 kinds of refusal among them
+30 samples, the reference program and 9000 damaged copies: 2804793 lines of gimli's compared, 19 kinds of refusal among them
 refusals: AbbreviationTagZero, AddressOverflow, AttributeFormZero, AttributeNameZero, BadUnsignedLeb128, DuplicateAbbreviationCode, InvalidAbbreviationChildren, InvalidAbbreviationCode, LineRangeZero, MaximumOperationsPerInstructionZero, MinimumInstructionLengthZero, MissingFileEntryFormatPath, OpcodeBaseZero, UnexpectedEof, UnknownForm, UnknownUnitType, UnknownVersion, UnsupportedAddressSize, UnsupportedSegmentSize
 not built here: clang -gdwarf-2 -O0 -gdwarf64; clang -gdwarf-2 -O2 -gdwarf64
 0 differ from gimli
-refused by this library's own rule, where gimli reads on, and in no total above: 3913 answers, 0 of them not refused so; 164 MissingBase, 1620 UnknownVersion(2), 2129 UnknownVersion(3)
+refused by this library's own rule, where gimli reads on, and in no total above: 3921 answers, 0 of them not refused so; 164 MissingBase, 1624 UnknownVersion(2), 2133 UnknownVersion(3)
 readelf: GNU readelf (GNU Binutils for Ubuntu) 2.46
 llvm-dwarfdump: Ubuntu LLVM version 21.1.8
 against the two: 4354 rows, 3272 entries, 926 names and addresses compared, tables of versions [2, 3, 4, 5], 23 kinds of tag

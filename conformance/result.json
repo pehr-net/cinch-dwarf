@@ -3,7 +3,7 @@
  "passed": 9031,
  "total": 9031,
  "date": "2026-12-25",
- "port_commit": "66ed79835",
+ "port_commit": "b44268ea0",
  "sections": {
   "gimli, undamaged": {
    "passed": 31,
@@ -22,8 +22,8 @@
    "total": 30
   },
   "refused by this library's own rule, no judge asked, not in the total": {
-   "passed": 3913,
-   "total": 3913
+   "passed": 3921,
+   "total": 3921
   }
  }
 }
