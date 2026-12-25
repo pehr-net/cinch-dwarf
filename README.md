@@ -12,12 +12,12 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 As of 2026-12-25 the readers of line tables, abbreviations, units and the strings and addresses an entry
 refers to compile with the pinned Cinch and pass their tests by hand. **What it reads
-agrees with three other readers** (conformance/verdict.txt): 2.8 million lines of answers with gimli's, on 30
+agrees with other readers** (conformance/verdict.txt): 2.8 million lines of answers with gimli's, on 30
 builds of a sample, a Rust program and 9,000 damaged copies, and on the samples 4,354 rows, 3,272 entries and
 926 names and addresses with GNU readelf and llvm-dwarfdump. **Its claims are
 proved** (below), for the compiler and options proofs/result.json names. The search for an address's source line
-is covered by those proofs and passes its tests by hand, and its answers for ten addresses of one C program, built
-in DWARF 3 and 5, are the ones GNU readelf and addr2line give. **Called from Rust and from
+is covered by those proofs, and for each of 20,678 addresses in the samples it gives the file, line and column that
+llvm-symbolizer gives, or none where that gives none. **Called from Rust and from
 Python**, installed as a wheel and as a crate, it gives the right answer on 41 of 41 cases and leaks nothing.
 
 ## Scope
@@ -25,7 +25,7 @@ Python**, installed as a wheel and as a crate, it gives the right answer on 41 o
 | Part | What is read | State |
 | --- | --- | --- |
 | `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row | Agrees with three other readers |
-| | The row that covers an address | Agrees with two other readers, on ten addresses |
+| | The row that covers an address | Agrees with llvm-symbolizer, on the samples |
 | `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Agrees with three other readers |
 | `.debug_str`, `.debug_line_str` | The names of a line table's files and directories | Agrees with three other readers |
 | `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses an entry refers to, numbered ones by the unit's own bases | Agrees with three other readers |
@@ -86,11 +86,11 @@ claim, and so is running out of stack, of which a file table with many columns u
 ## Conformance
 
 Run on 2026-12-25 with no differences: 31 of 31 undamaged programs and 9,000 of 9,000 damaged copies read as gimli
-reads them, 30 of 30 samples as readelf and llvm-dwarfdump do, and 3,913 answers that this library refuses by its
+reads them, 30 of 30 samples as readelf, llvm-dwarfdump and llvm-symbolizer do, and 3,913 answers that this library refuses by its
 own rule were refused as stated, counted apart. There is no official DWARF test suite that
 we know of. The step `conformance` builds one C
 file with every C compiler on the machine, in DWARF 2 to 5, 32-bit and 64-bit, at two optimisation
-levels, and asks three judges about it:
+levels, and asks four judges about it:
 
 - **gimli 0.34.1**: this library's whole reading of each program must equal gimli's, and so for a Rust
   program and for 300 damaged copies of each C sample, where the two must also refuse alike. This shows
@@ -104,10 +104,13 @@ levels, and asks three judges about it:
 - **llvm-dwarfdump**, the only independent judge of columns, files and flags: every field of every row,
   and every entry's offset, depth and tag. Also every name (`DW_AT_name`) and low address (`DW_AT_low_pc`)
   with its reference followed, which judges the strings and addresses.
+- **llvm-symbolizer**, for the search by address: the file, line and column of every address the samples'
+  tables cover, and of two on each side, where most have none. It shares its line-table reader with
+  llvm-dwarfdump, so what it adds is a second opinion on which row covers an address.
 
-The verdict names both tools' versions, and the step fails without either.
+The verdict names the three tools' versions, and the step fails without any of them.
 
-The two dump tools are not asked about other attributes' values or damaged data. For damaged data gimli is
+These tools are not asked about other attributes' values or damaged data. For damaged data gimli is
 the only judge, and agreement there proves only agreement. Big-endian data and 4-byte addresses are not
 reached.
 
