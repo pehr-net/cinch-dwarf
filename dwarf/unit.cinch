@@ -1,7 +1,8 @@
 -- | `.debug_info`: a unit's header, and its entries in the order they are written, each with its
 -- depth in the tree and its attributes' values as stored.
 --
--- `header` reads one unit's header; `start` and `next` then give its entries one at a time.
+-- `header` reads one unit's header; `start` and `next` then give its entries one at a time, each with a list
+-- of its attributes. `open` and `visit` give the same without the list, to a function of the caller's.
 -- An offset into another section, or an index into one, stays that number here. Versions 4 and 5 are
 -- read; a unit of version 2 or 3 is refused by its version.
 --
@@ -14,8 +15,8 @@ import dwarf/abbrev (Abbreviations, Spec, find)
 import dwarf/error (Error, InvalidAbbreviationCode, InvalidImplicitConst, UnexpectedEof, UnknownForm, UnknownUnitType, UnknownVersion, UnsupportedAddressSize)
 import dwarf/read (Bad, BadLength, BadPart, Dwarf32, Dwarf64, Format, Got, GotLength, GotPart, Part, four-at, in-part, read-address-size, read-length, read-offset, read-sleb, read-string, read-u8, read-uint, read-uleb, read-uleb16, split, two-at)
 
-export Kind (..), Header (..), Value (..), Attribute (..), Entry (..), State (..), Step (..)
-export header, start, next
+export Kind (..), Header (..), Value (..), Attribute (..), Entry (..), State (..), Step (..), Head (..), Opened (..)
+export header, start, next, open, visit
 
 -- | What a unit holds. A type unit's numbers are its signature and the offset of its type within
 -- the unit; a skeleton's and a split unit's is the number that pairs them.
@@ -71,6 +72,15 @@ data Step
   | EntryAt Entry State
   | End
   | Fail Error
+
+-- | An entry whose attributes `visit` still has to read: their shapes, and where their values start. A
+-- `tag` of 0 is the null entry, which has none.
+data Head = { offset: I64, depth: I64, tag: U64, children: Bool, specs: List Spec, values: I64 }
+
+data Opened
+  | Opened Head
+  | Closed
+  | Unopened Error
 
 data GotValue
   | GotValue Value I64
@@ -133,16 +143,18 @@ next h shapes st =
     else case leb h.entries st.at of
       Bad e -> Fail e
       Got code q ->
-        if eq-u64 code 0 then EntryAt
-            (Entry { offset = offset, depth = st.depth, tag = 0, children = False, attributes = Nil })
-            (State { at = q, depth = wrapping-sub-i64 st.depth 1 })
+        if eq-u64 code 0 then
+            let x = Entry { offset = offset, depth = st.depth, tag = 0, children = False, attributes = Nil } in
+            let after = State { at = q, depth = wrapping-sub-i64 st.depth 1 } in
+            EntryAt x after
           else case find shapes code of
             None -> Fail (InvalidAbbreviationCode code)
             Some a -> case attributes h a.specs q [] of
               Err e -> Fail e
-              Ok (xs, r) -> EntryAt
-                (Entry { offset = offset, depth = st.depth, tag = a.tag, children = a.children, attributes = xs })
-                (State { at = r, depth = if a.children then wrapping-add-i64 st.depth 1 else st.depth })
+              Ok (xs, r) ->
+                let x = Entry { offset = offset, depth = st.depth, tag = a.tag, children = a.children, attributes = xs } in
+                let after = State { at = r, depth = if a.children then wrapping-add-i64 st.depth 1 else st.depth } in
+                EntryAt x after
 
 attributes: Header -> List Spec -> I64 -> List Attribute -> Result Error (List Attribute, I64)
 attributes h specs p acc = case specs of
@@ -150,6 +162,39 @@ attributes h specs p acc = case specs of
   Cons x rest -> case value h p x x.form of
     BadValue e -> Err e
     GotValue v q -> attributes h rest q (Attribute { name = x.name, form = x.form, value = v } : acc)
+
+-- | The next entry, up to its attributes.
+open: Header -> Abbreviations -> State -> Opened
+open h shapes st =
+  let offset = wrapping-sub-i64 st.at h.at in
+  if st.at >= (h.entries).to then Closed
+    else case leb h.entries st.at of
+      Bad e -> Unopened e
+      Got code q ->
+        if eq-u64 code 0 then Opened (Head { offset = offset, depth = st.depth, tag = 0, children = False, specs = Nil, values = q })
+          else case find shapes code of
+            None -> Unopened (InvalidAbbreviationCode code)
+            Some a -> Opened (Head { offset = offset, depth = st.depth, tag = a.tag, children = a.children, specs = a.specs, values = q })
+
+-- | Give each attribute's name, form and value to `f`, in order, with what `f` made of the ones before it,
+-- and answer with what it made in the end and the state after the entry. When a value cannot be read the
+-- answer is the refusal alone, though `f` has seen the attributes in front of it.
+visit: Header -> Head -> (a -> U64 -> U64 -> Value -> a) -> a -> Result Error (a, State)
+visit h x f made = visit-from h x f x.specs x.values made
+
+visit-from: Header -> Head -> (a -> U64 -> U64 -> Value -> a) -> List Spec -> I64 -> a -> Result Error (a, State)
+visit-from h x f specs p made = case specs of
+  Nil -> Ok (made, State { at = p, depth = beyond x })
+  Cons s rest -> case value h p s s.form of
+    BadValue e -> Err e
+    GotValue v q -> visit-from h x f rest q (f made s.name s.form v)
+
+-- | The depth of the entry after this one.
+beyond: Head -> I64
+beyond x =
+  if eq-u64 x.tag 0 then wrapping-sub-i64 x.depth 1
+    else if x.children then wrapping-add-i64 x.depth 1
+    else x.depth
 
 -- Values ------------------------------------------------------------------------------
 
