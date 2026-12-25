@@ -9,7 +9,7 @@
 --   lines      read every row of every line table. The answer is their number and the sum of
 --              their line numbers.
 --   entries    read every entry of every unit with all its attributes. The answer is the number
---              of attributes and the sum of the entries' offsets.
+--              of attributes and the sum of the entries' offsets in the section.
 --
 -- The input is a directory of sections that bench/input.py takes from a Rust program; it is the one
 -- argument. The loops of gimli and of pyelftools are in their own languages
@@ -93,7 +93,7 @@ entries h a n p st sum = case unit/next h a st of
   unit/End -> sum
   unit/Fail _ -> -1
   unit/EntryAt x after ->
-    let more = if eq-u64 x.tag 0 then sum else count x.attributes (wrapping-add-i64 sum x.offset) in
+    let more = if eq-u64 x.tag 0 then sum else count x.attributes (wrapping-add-i64 sum (wrapping-add-i64 h.at x.offset)) in
     let q = after.at in
     if p < n && p < q then entries h a n q after more else more
 
