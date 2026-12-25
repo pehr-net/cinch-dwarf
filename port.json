@@ -205,7 +205,7 @@
     "note": "a header keeps its lists of directories and files, and an abbreviation table every shape in it"
    },
    "stack": {
-    "assumed": "the stack holds one call per column of a file table, 255 at most, where the columns are counted: running out is outside the claim, and so is what the standard library uses to walk a list",
+    "assumed": "running out of stack is outside every claim. dwarf/locate's search keeps about 96 bytes for each row of a line table, so find-line and find-row crash on a table of very many rows (README, Status); a file table keeps one call per column, 255 at most, where the columns are counted. What the standard library uses to walk a list was not measured",
     "relied_on_by": [
      "parser/no-fault"
     ],
