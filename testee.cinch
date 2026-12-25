@@ -58,12 +58,15 @@ units s shapes n p acc =
       Err e -> say ["unit", error-text e] acc
       Ok h ->
         let top = say ("unit" : number h.version : width h.format : string/from-i64 h.address-size : number h.abbreviations-at : kind h.kind) acc in
-        let whole = case abbreviations shapes (wrapping-u64-to-i64 h.abbreviations-at) of
-          Err e -> say ["entry", error-text e] top
-          Ok a -> entries h a (h.entries).to (unit/start h) top
-        in
+        let whole = tree shapes h top in
         if p < h.after then units s shapes n h.after whole else whole
     else acc
+
+-- | A unit's entries, by its own shapes.
+tree: Part -> unit/Header -> List String -> List String
+tree shapes h acc = case abbreviations shapes (wrapping-u64-to-i64 h.abbreviations-at) of
+  Err e -> say ["entry", error-text e] acc
+  Ok a -> entries h a (h.entries).to (unit/start h) acc
 
 #[decreases(n - st.at)]
 entries: unit/Header -> Abbreviations -> I64 -> unit/State -> List String -> List String

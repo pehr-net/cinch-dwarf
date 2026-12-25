@@ -87,12 +87,12 @@ directories ds acc = case ds of
 files: List line/FileEntry -> List String -> List String
 files fs acc = case fs of
   Nil -> acc
-  Cons f rest ->
-    let source = case f.source of
-      None -> "none"
-      Some x -> name x
-    in
-    files rest (say ["file", name f.name, number f.directory, number f.timestamp, number f.size, source] acc)
+  Cons f rest -> files rest (say ["file", name f.name, number f.directory, number f.timestamp, number f.size, source f] acc)
+
+source: line/FileEntry -> String
+source f = case f.source of
+  None -> "none"
+  Some x -> name x
 
 #[decreases(n - st.at)]
 rows: line/Header -> I64 -> line/State -> List String -> List String

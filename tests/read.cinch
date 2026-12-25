@@ -5,7 +5,7 @@ import data/machine (wrapping-u64-to-i64)
 import data/string (String)
 import data/string as string
 import dwarf/error (error-text)
-import dwarf/read (Bad, BadLength, BadPart, Dwarf32, Dwarf64, Got, GotLength, GotPart, Part, part-of, read-length, read-sleb, read-string, read-uint, read-uleb, read-uleb16, split)
+import dwarf/read (Bad, BadLength, BadPart, Dwarf32, Dwarf64, Format, Got, GotLength, GotPart, Part, part-of, read-length, read-sleb, read-string, read-uint, read-uleb, read-uleb16, split)
 import tests/check (Outcome, expect-text, outcome, unhex)
 
 export read-tests
@@ -32,12 +32,12 @@ range g = case g of
 length: GotLength -> String
 length g = case g of
   BadLength e -> error-text e
-  GotLength n f p ->
-    let width = case f of
-      Dwarf32 -> "32"
-      Dwarf64 -> "64"
-    in
-    string/concat-all [string/from-u64 n, " in ", width, " to ", string/from-i64 p]
+  GotLength n f p -> string/concat-all [string/from-u64 n, " in ", width f, " to ", string/from-i64 p]
+
+width: Format -> String
+width f = case f of
+  Dwarf32 -> "32"
+  Dwarf64 -> "64"
 
 read-tests: Unit -> List Outcome
 read-tests _ = [
