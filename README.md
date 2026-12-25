@@ -29,6 +29,11 @@ A line table's rows come one at a time, so a caller holds one row however many a
 
 ## Conformance
 
-Not run yet. There is no official DWARF test suite that we know of, so the judges are other readers on
-the same files: gimli 0.34.1 for every answer and every refusal, and `llvm-dwarfdump` and GNU
-`readelf`, each written apart from gimli, for line rows, entries and attributes.
+Not run yet. There is no official DWARF test suite that we know of, so gimli 0.34.1 is the judge. The
+step `conformance` builds one C file with every C compiler on the machine, in DWARF 2 to 5, 32-bit and
+64-bit, at two optimisation levels, and compares this library's whole reading of each program with
+gimli's. It does the same for a Rust program, and for 300 damaged copies of each C sample, where the
+two must also refuse alike.
+
+It does not reach big-endian data, 4-byte addresses, or gimli's own mistakes: this library is a port
+of gimli and would repeat them.
