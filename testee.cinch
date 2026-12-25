@@ -1,15 +1,17 @@
--- | What this library reads in a directory of raw sections (`line`, `abbrev`, `info`), a line for
--- each thing read, in the words conformance/reference uses: every line table, then every unit
+-- | What this library reads in a directory of raw sections (`line`, `abbrev`, `info`, and `str`,
+-- `line_str`, `str_offsets` and `addr`, which attributes refer to), a line for each thing read, in the words conformance/reference uses: every line table, then every unit
 -- with its entries. Arguments: the directory, and `big` or `little`.
 
 import conformance/say (flag, hex, number, print, say, section, tables, width)
 import data/core (Cons, Err, List, Nil, Ok)
+import data/list as list
 import data/machine (wrapping-u64-to-i64)
 import data/string (String)
 import data/string as string
 import dwarf/abbrev (Abbreviations, abbreviations)
 import dwarf/error (error-text)
 import dwarf/read (Part, part-of)
+import dwarf/refer as refer
 import dwarf/unit as unit
 import effect/process (args)
 
@@ -52,38 +54,54 @@ value v = case v of
   unit/RangeListIndex x -> ["rngx", number x]
 
 #[decreases(n - p)]
-units: Part -> Part -> I64 -> I64 -> List String -> List String
-units s shapes n p acc =
+units: refer/Sections -> Part -> Part -> I64 -> I64 -> List String -> List String
+units others s shapes n p acc =
   if p < n then case unit/header s p of
       Err e -> say ["unit", error-text e] acc
       Ok h ->
         let top = say ("unit" : number h.version : width h.format : string/from-i64 h.address-size : number h.abbreviations-at : kind h.kind) acc in
-        let whole = tree shapes h top in
+        let whole = tree others shapes h top in
         let q = h.after in
-        if p < q then units s shapes n q whole else whole
+        if p < q then units others s shapes n q whole else whole
     else acc
 
 -- | A unit's entries, by its own shapes.
-tree: Part -> unit/Header -> List String -> List String
-tree shapes h acc = case abbreviations shapes (wrapping-u64-to-i64 h.abbreviations-at) of
+tree: refer/Sections -> Part -> unit/Header -> List String -> List String
+tree others shapes h acc = case abbreviations shapes (wrapping-u64-to-i64 h.abbreviations-at) of
   Err e -> say ["entry", error-text e] acc
-  Ok a -> entries h a (h.entries).to (h.entries).from (unit/start h) acc
+  Ok a -> case unit/next h a (unit/start h) of
+    unit/EntryAt first _ -> entries others (refer/bases first) h a (h.entries).to (h.entries).from (unit/start h) acc
+    unit/Fail e -> say ["entry", error-text e] acc
+    unit/End -> acc
 
 -- | The entries after `st`, whose position is `p`.
 #[decreases(n - p)]
-entries: unit/Header -> Abbreviations -> I64 -> I64 -> unit/State -> List String -> List String
-entries h a n p st acc = case unit/next h a st of
+entries: refer/Sections -> refer/Bases -> unit/Header -> Abbreviations -> I64 -> I64 -> unit/State -> List String -> List String
+entries others b h a n p st acc = case unit/next h a st of
   unit/End -> acc
   unit/Fail e -> say ["entry", error-text e] acc
   unit/EntryAt x after ->
-    let more = attributes x.attributes (say ["entry", string/from-i64 x.offset, string/from-i64 x.depth, number x.tag, flag x.children] acc) in
+    let more = attributes others b h x.attributes (say ["entry", string/from-i64 x.offset, string/from-i64 x.depth, number x.tag, flag x.children] acc) in
     let q = after.at in
-    if p < n && p < q then entries h a n q after more else more
+    if p < n && p < q then entries others b h a n q after more else more
 
-attributes: List unit/Attribute -> List String -> List String
-attributes xs acc = case xs of
+-- | Each attribute, and after `=` what it refers to when that is not in the entry itself.
+attributes: refer/Sections -> refer/Bases -> unit/Header -> List unit/Attribute -> List String -> List String
+attributes others b h xs acc = case xs of
   Nil -> acc
-  Cons x rest -> attributes rest (say (" " : number x.name : number x.form : value x.value) acc)
+  Cons x rest ->
+    let shown = list/append (value x.value) (referred others b h x.value) in
+    attributes others b h rest (say (" " : number x.name : number x.form : shown) acc)
+
+referred: refer/Sections -> refer/Bases -> unit/Header -> unit/Value -> List String
+referred others b h v = case v of
+  unit/Text _ -> []
+  unit/Address _ -> []
+  _ -> case refer/resolve others h b v of
+    refer/StringAt s -> ["=", hex s]
+    refer/AddressIs a -> ["=", number a]
+    refer/Neither -> []
+    refer/BadReference e -> ["=", error-text e]
 
 main: [IO] Int
 main = do
@@ -94,9 +112,16 @@ main = do
       l <- section dir "line"
       a <- section dir "abbrev"
       i <- section dir "info"
+      strings <- section dir "str"
+      line-strings <- section dir "line_str"
+      string-offsets <- section dir "str_offsets"
+      addresses <- section dir "addr"
+      let others = refer/Sections {
+        strings = part-of strings big, line-strings = part-of line-strings big,
+        string-offsets = part-of string-offsets big, addresses = part-of addresses big }
       let table = part-of l big
       let shapes = part-of a big
       let info = part-of i big
-      _ <- print (units info shapes info.to 0 (tables table table.to 0 []))
+      _ <- print (units others info shapes info.to 0 (tables table table.to 0 []))
       0
     _ -> 2

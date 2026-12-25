@@ -1,4 +1,4 @@
--- | The tests of dwarf/read and dwarf/line alone, which need no other module of the library. Exit 0
+-- | The tests of the modules under review alone: dwarf/read, line, unit and refer. Exit 0
 -- when they pass, 1 otherwise, each failure on a line of its own and how many
 -- passed at the end.
 
@@ -9,6 +9,8 @@ import data/string as string
 import tests/check (Outcome)
 import tests/line (line-tests)
 import tests/read (read-tests)
+import tests/refer (refer-tests)
+import tests/unit (unit-tests)
 
 report: List Outcome -> I64 -> Int -> [IO] Int
 report os passed worst = case os of
@@ -22,4 +24,4 @@ report os passed worst = case os of
       report rest passed 1
 
 main: [IO] Int
-main = report (list/append (read-tests ()) (line-tests ())) 0 0
+main = report (list/append (read-tests ()) (list/append (line-tests ()) (list/append (unit-tests ()) (refer-tests ())))) 0 0

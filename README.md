@@ -12,8 +12,8 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 As of 2026-12-25 `dwarf/read` (numbers, strings and ranges) and `dwarf/line` (the line table) compile with
 the pinned Cinch and pass their tests by hand. **Nothing has been compared with another reader yet, and
-no claim has been checked.** Written and never compiled: the abbreviation and unit readers, the search
-for an address's source line, the functions for Rust and Python, and the claims to prove with the false
+no claim has been checked.** Written and never compiled: the abbreviation and unit readers, the
+strings and addresses an entry refers to, the search for an address's source line, the functions for Rust and Python, and the claims to prove with the false
 programs that must be refused. Do not depend on this library yet.
 
 ## Scope
@@ -24,7 +24,7 @@ programs that must be refused. Do not depend on this library yet.
 | | The row that covers an address | Written, never compiled |
 | `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Written, never compiled |
 | `.debug_str`, `.debug_line_str` | The names of a line table's files and directories | Written, never compiled |
-| `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses an entry refers to | Not written |
+| `.debug_str`, `.debug_line_str`, `.debug_str_offsets`, `.debug_addr` | The strings and addresses an entry refers to, numbered ones by the unit's own bases | Written, never compiled |
 | 32-bit and 64-bit DWARF, either byte order, addresses of 1, 2, 4 and 8 bytes | | In the readers |
 | Units of versions 2 and 3 | Nothing: refused by their version, though line tables of versions 2 and 3 are read (below) | Left out |
 | Location and range lists, expressions evaluated, unwinding, `.debug_names`, split DWARF packages, `.debug_types`, writing | Nothing | Left out |
@@ -48,7 +48,9 @@ each to its file. No text of the DWARF standard is copied.
 
 - Units of versions 2 and 3 are refused with `UnknownVersion`.
 - A file named by the instruction `DW_LNE_define_file` is read and not added to the header's files.
-
+- **A split file (`.dwo`) of version 5 gets wrong strings.** Its strings are numbered from after a header
+  whose size it does not state. gimli allows for that when told the file is split; `dwarf/refer` counts
+  from 0.
 - Finding the row that covers an address is ours; gimli leaves it to its callers.
 
 ## From Rust and Python
@@ -78,10 +80,11 @@ levels, and asks three judges about it:
   tables of every version, and every entry's offset, depth, tag and number of attributes, for units of
   versions 4 and 5.
 - **llvm-dwarfdump**, the only independent judge of columns, files and flags: every field of every row,
-  and every entry's offset, depth and tag.
+  and every entry's offset, depth and tag. Also every name (`DW_AT_name`) and low address (`DW_AT_low_pc`)
+  with its reference followed, which judges the strings and addresses.
 
 The verdict names both tools' versions, and the step fails without either.
 
-The two dump tools are not asked about attributes' values or damaged data. For damaged data gimli is
+The two dump tools are not asked about other attributes' values or damaged data. For damaged data gimli is
 the only judge, and agreement there proves only agreement. Big-endian data and 4-byte addresses are not
 reached.

@@ -19,7 +19,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SEED, DAMAGED = 20261225, 300
-SECTIONS = {'.debug_line': 'line', '.debug_abbrev': 'abbrev', '.debug_info': 'info'}
+SECTIONS = {'.debug_line': 'line', '.debug_abbrev': 'abbrev', '.debug_info': 'info', '.debug_str': 'str',
+            '.debug_line_str': 'line_str', '.debug_str_offsets': 'str_offsets', '.debug_addr': 'addr'}
 FLAGS = [f'-gdwarf-{v} {o}{w}' for v in (2, 3, 4, 5) for o in ('-O0', '-O2') for w in ('', ' -gdwarf64')]
 
 
@@ -71,24 +72,29 @@ def read_by_readelf(program):
 
 
 def read_by_llvm(tool, program):
-    """Rows as (address, line, column, file, isa, discriminator, operation, flags), and entries as
-    (offset, depth, tag's name or None)."""
-    rows, entries = [], []
+    """Rows as (address, line, column, file, isa, discriminator, operation, flags), entries as
+    (offset, depth, tag's name or None), and every name and low address the entries give."""
+    rows, entries, referred = [], [], []
     for ln in said(tool, '--debug-line', program):
         if m := re.match(r'0x([0-9a-f]{16})' + r'\s+(\d+)' * 6 + r'((?:\s+\w+)*)\s*$', ln):
             rows.append((int(m[1], 16), *map(int, m.groups()[1:7]), frozenset(m[8].split())))
     for ln in said(tool, '--debug-info', program):
         if m := re.match(r'0x([0-9a-f]+): ( *)(DW_TAG_\w+|NULL)', ln):
             entries.append((int(m[1], 16), len(m[2]) // 2, None if m[3] == 'NULL' else m[3]))
-    return rows, entries
+        elif m := re.match(r'\s+DW_AT_name\s+\("(.*)"\)$', ln):
+            referred.append(m[1])
+        elif m := re.match(r'\s+DW_AT_low_pc\s+\(0x([0-9a-f]+)\)$', ln):
+            referred.append(int(m[1], 16))
+    return rows, entries, referred
 
 
 FLAG_NAMES = ('is_stmt', 'basic_block', 'end_sequence', 'prologue_end', 'epilogue_begin')
 
 
 def read_by_us(text):
-    """Our program's rows as read_by_llvm gives them; its entries as (offset, depth, tag, attributes)."""
-    rows, entries = [], []
+    """Our program's rows as read_by_llvm gives them; its entries as (offset, depth, tag, attributes), and
+    every name (attribute 3) and low address (17) the entries give, followed where they refer."""
+    rows, entries, referred = [], [], []
     for ln in text.decode().splitlines():
         w = ln.split()
         if ln.startswith('row '):
@@ -99,7 +105,11 @@ def read_by_us(text):
             entries.append([int(w[1]), int(w[2]), int(w[3]), 0])
         elif ln.startswith(' '):
             entries[-1][3] += 1
-    return rows, [tuple(e) for e in entries]
+            if w[0] == '3':
+                referred.append(bytes.fromhex(w[-1] if w[-1] not in ('=', 'text') else '').decode())
+            elif w[0] == '17':
+                referred.append(int(w[-1]))
+    return rows, [tuple(e) for e in entries], referred
 
 
 def independently(programs, answers, only_lines):
@@ -110,10 +120,10 @@ def independently(programs, answers, only_lines):
         return ['readelf and llvm-dwarfdump are both needed, the second for columns, files and flags']
     for tool in ('readelf', llvm):
         print(f'{tool}:', next(ln.strip() for ln in said(tool, '--version') if re.search(r'\d+\.\d+', ln)))
-    differ, numbers, tables, compared = [], {}, set(), [0, 0]
+    differ, numbers, tables, compared = [], {}, set(), {'rows': 0, 'entries': 0, 'names and addresses': 0}
     for name, program in programs.items():
         text = answers[name]
-        rows, entries = read_by_us(text)
+        rows, entries, referred = read_by_us(text)
         tables |= {int(ln.split()[2]) for ln in text.decode().splitlines() if ln.startswith('table ')}
         new = any(ln.startswith(b'unit ') and b'UnknownVersion' not in ln for ln in text.splitlines())
         theirs, tree = read_by_readelf(program)
@@ -124,13 +134,14 @@ def independently(programs, answers, only_lines):
             tags = [(e[2], t[2]) for e, t in zip(entries, tree)]
         else:
             tags = []
-        theirs, tree = read_by_llvm(llvm, program)
+        theirs, tree, followed = read_by_llvm(llvm, program)
         asked.append((llvm, 'rows', rows, theirs))
         if new:
             asked.append((llvm, 'entries', [e[:2] for e in entries], [e[:2] for e in tree]))
+            asked.append((llvm, 'names and addresses', referred, followed))
             tags += [(e[2], t[2]) for e, t in zip(entries, tree)]
         for tool, what, ours, others in asked:
-            compared[what == 'entries'] += len(others)
+            compared[what] += len(others)
             if not others or ours != others:
                 pair = next(((a, b) for a, b in zip(ours, others) if a != b), (f'{len(ours)} {what}', f'{len(others)}'))
                 differ.append(f'{name}, {what}: ours {pair[0]!r}, {tool} {pair[1]!r}')
@@ -139,10 +150,10 @@ def independently(programs, answers, only_lines):
                 differ.append(f'{name}: {tag} is tag {number} here and {numbers[tag]} elsewhere')
     if len(set(numbers.values())) != len(numbers):
         differ.append(f'two tag names have one number: {numbers}')
-    print(f'against the two: {compared[0]} rows and {compared[1]} entries compared, '
+    print(f'against the two: {", ".join(f"{n} {what}" for what, n in compared.items())} compared, '
           f'tables of versions {sorted(tables)}, {len(numbers)} kinds of tag')
-    if not tables & {2, 3} or not tables & {5} or not (compared[1] or only_lines):
-        differ.append('too little compared: a table of version 2 or 3, one of version 5 and entries are needed')
+    if not tables & {2, 3} or not tables & {5} or not (all(compared.values()) or only_lines):
+        differ.append('too little compared: a table of version 2 or 3, one of version 5, entries, names and addresses are needed')
     return differ
 
 

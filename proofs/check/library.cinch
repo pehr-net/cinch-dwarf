@@ -1,5 +1,5 @@
 -- | The check of cinch-dwarf's parser proof set (port.json "proofs"). Building it with Stage 3
--- checks dwarf/read, line, abbrev, unit and locate whole: every byte access's bound, every partial
+-- checks dwarf/read, line, abbrev, unit, refer and locate whole: every byte access's bound, every partial
 -- operation's evidence and every loop's measure. Run, it exits 0 when empty sections hold no
 -- table, no unit and no address.
 
@@ -10,6 +10,7 @@ import dwarf/error
 import dwarf/line as line
 import dwarf/locate (Nowhere, find-row)
 import dwarf/read (part-of)
+import dwarf/refer
 import dwarf/unit as unit
 
 main: [IO] Int

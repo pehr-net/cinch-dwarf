@@ -8,11 +8,11 @@
 
 import data/bytes as bytes
 import data/core (Cons, Err, List, Nil, None, Ok, Option, Some)
-import data/machine (eq-u64, ge-u64, lt-u64, wrapping-add-i64, wrapping-sub-u64, wrapping-u64-to-i64)
+import data/machine (eq-u64, ge-u64, lt-u64, wrapping-sub-u64)
 import data/string as string
 import dwarf/error (Error)
 import dwarf/line (End, Fail, Header, InDebugLineStr, InDebugStr, InSupplementaryStr, Inline, PathName, NotText, Row, RowAt, State, StrOffsetsIndex, header, next, start)
-import dwarf/read (BadPart, GotPart, Part, byte-at, copy-of, read-string)
+import dwarf/read (BadPart, GotPart, Part, byte-at, copy-of, read-string-at)
 
 export Place (..), Text (..)
 export find-row, name-text, file-path, describe
@@ -72,7 +72,7 @@ name-text line-strings strings x = case x of
   NotText -> Elsewhere
 
 text-at: Part -> U64 -> Text
-text-at s at = case read-string s (wrapping-add-i64 s.from (wrapping-u64-to-i64 at)) of
+text-at s at = case read-string-at s at of
   BadPart e -> BadText e
   GotPart b _ -> Text (copy-of b)
 

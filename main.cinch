@@ -9,6 +9,7 @@ import tests/check (Outcome)
 import tests/line (line-tests)
 import tests/locate (locate-tests)
 import tests/read (read-tests)
+import tests/refer (refer-tests)
 import tests/unit (unit-tests)
 
 say: String -> [IO] Unit
@@ -26,4 +27,4 @@ report os passed failed = case os of
       report rest passed (wrapping-add-i64 failed 1)
 
 main: [IO] Int
-main = report (list/append (read-tests ()) (list/append (line-tests ()) (list/append (unit-tests ()) (locate-tests ())))) 0 0
+main = report (list/append (read-tests ()) (list/append (line-tests ()) (list/append (unit-tests ()) (list/append (refer-tests ()) (locate-tests ()))))) 0 0

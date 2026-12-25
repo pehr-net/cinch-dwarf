@@ -32,6 +32,7 @@ data Error
   | InvalidAbbreviationCode U64
   | InvalidImplicitConst
   | UnknownUnitType U64
+  | UnsupportedOffset
 
 with-number: String -> U64 -> String
 with-number name x = string/concat-all [name, "(", string/from-u64 x, ")"]
@@ -61,3 +62,4 @@ error-text e = case e of
   InvalidAbbreviationCode x -> with-number "InvalidAbbreviationCode" x
   InvalidImplicitConst -> "InvalidImplicitConst"
   UnknownUnitType x -> with-number "UnknownUnitType" x
+  UnsupportedOffset -> "UnsupportedOffset"

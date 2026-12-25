@@ -41,7 +41,7 @@
  },
  "proofs": {
   "effects/pure-core": {
-   "claim": "no export of dwarf/error, read, line, abbrev, unit or locate has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "claim": "no export of dwarf/error, read, line, abbrev, unit, refer or locate has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
    "entry": "main.cinch",
    "surface": [
     "dwarf/error.cinch",
@@ -49,12 +49,13 @@
     "dwarf/line.cinch",
     "dwarf/abbrev.cinch",
     "dwarf/unit.cinch",
-    "dwarf/locate.cinch"
+    "dwarf/locate.cinch",
+    "dwarf/refer.cinch"
    ],
    "false": "proofs/false/effects-ambient"
   },
   "effects/capability-only": {
-   "claim": "no export of dwarf/error, read, line, abbrev, unit or locate does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "claim": "no export of dwarf/error, read, line, abbrev, unit, refer or locate does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
    "entry": "main.cinch",
    "surface": [
     "dwarf/error.cinch",
@@ -62,12 +63,13 @@
     "dwarf/line.cinch",
     "dwarf/abbrev.cinch",
     "dwarf/unit.cinch",
-    "dwarf/locate.cinch"
+    "dwarf/locate.cinch",
+    "dwarf/refer.cinch"
    ],
    "false": "proofs/false/effects-ambient"
   },
   "effects/foreign-listed": {
-   "claim": "dwarf/error, read, line, abbrev, unit and locate reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
+   "claim": "dwarf/error, read, line, abbrev, unit, refer and locate reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
    "entry": "main.cinch",
    "surface": [
     "dwarf/error.cinch",
@@ -75,7 +77,8 @@
     "dwarf/line.cinch",
     "dwarf/abbrev.cinch",
     "dwarf/unit.cinch",
-    "dwarf/locate.cinch"
+    "dwarf/locate.cinch",
+    "dwarf/refer.cinch"
    ],
    "foreign": [],
    "false": "proofs/false/effects-foreign"
@@ -87,7 +90,7 @@
    "excluded": "not stated: a Part names a range of the caller's section and copies nothing, so a caller must leave the section unchanged as long as it holds a header, a row's state or an entry"
   },
   "parser/bounds": {
-   "claim": "every byte read and copied in dwarf/error, read, line, abbrev, unit and locate is in bounds, on any bytes and any positions whatever, a Part or a Header made by the caller included: each goes through read's byte-at and copy-of or locate's append, whose tests discharge the data/bytes preconditions",
+   "claim": "every byte read and copied in dwarf/error, read, line, abbrev, unit, refer and locate is in bounds, on any bytes and any positions whatever, a Part or a Header made by the caller included: each goes through read's byte-at and copy-of or locate's append, whose tests discharge the data/bytes preconditions",
    "check": "proofs/check/library.cinch",
    "proved": [
     "dwarf/error.cinch",
@@ -95,12 +98,13 @@
     "dwarf/line.cinch",
     "dwarf/abbrev.cinch",
     "dwarf/unit.cinch",
-    "dwarf/locate.cinch"
+    "dwarf/locate.cinch",
+    "dwarf/refer.cinch"
    ],
    "false": "proofs/false/parser-bounds"
   },
   "parser/no-fault": {
-   "claim": "no trap is reachable from any input in dwarf/error, read, line, abbrev, unit and locate: every nat/from-i64 carries its 0 <= x evidence, every division its test against 0, and every sum is a total wrapping form; running out of memory or stack is outside the claim",
+   "claim": "no trap is reachable from any input in dwarf/error, read, line, abbrev, unit, refer and locate: every nat/from-i64 carries its 0 <= x evidence, every division its test against 0, and every sum is a total wrapping form; running out of memory or stack is outside the claim",
    "check": "proofs/check/library.cinch",
    "proved": [
     "dwarf/error.cinch",
@@ -108,12 +112,13 @@
     "dwarf/line.cinch",
     "dwarf/abbrev.cinch",
     "dwarf/unit.cinch",
-    "dwarf/locate.cinch"
+    "dwarf/locate.cinch",
+    "dwarf/refer.cinch"
    ],
    "false": "proofs/false/parser-no-fault"
   },
   "parser/terminates": {
-   "claim": "every loop and recursion in dwarf/error, read, line, abbrev, unit and locate ends on every input, by a measure the checker proves: bytes left in the section, bytes a number may still take, columns left, or the rest of a list",
+   "claim": "every loop and recursion in dwarf/error, read, line, abbrev, unit, refer and locate ends on every input, by a measure the checker proves: bytes left in the section, bytes a number may still take, columns left, or the rest of a list",
    "check": "proofs/check/library.cinch",
    "proved": [
     "dwarf/error.cinch",
@@ -121,7 +126,8 @@
     "dwarf/line.cinch",
     "dwarf/abbrev.cinch",
     "dwarf/unit.cinch",
-    "dwarf/locate.cinch"
+    "dwarf/locate.cinch",
+    "dwarf/refer.cinch"
    ],
    "false": "proofs/false/parser-terminates"
   },

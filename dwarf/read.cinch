@@ -9,13 +9,13 @@
 -- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/reader.rs, src/leb128.rs.
 
 import data/bytes as bytes
-import data/machine (bit-and-i64, bit-or-u64, eq-u64, gt-u64, lt-u64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u64, wrapping-shl-u64, wrapping-sub-i64, wrapping-u64-to-i64)
+import data/machine (bit-and-i64, bit-or-u64, eq-u64, gt-u64, le-u64, lt-u64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u64, wrapping-shl-u64, wrapping-sub-i64, wrapping-u64-to-i64)
 import data/nat as nat
 import dwarf/error (BadSignedLeb128, BadUnsignedLeb128, Error, UnexpectedEof, UnknownReservedLength, UnsupportedAddressSize)
 
 export Part (..), Format (..), Got (..), GotPart (..), GotLength (..)
 export part-of, byte-at, copy-of, read-u8, read-uint, read-uleb, read-uleb16, read-sleb
-export read-offset, read-length, read-address, read-address-size, split, read-string
+export read-offset, read-length, read-address, read-address-size, split, read-string, read-string-at
 
 -- | The bytes from `from` up to `to` of a section, and its byte order.
 data Part = { buf: Bytes, from: I64, to: I64, big: Bool }
@@ -213,6 +213,13 @@ read-string s p =
   let q = zero-from s.buf s.to p in
   if q < s.to then GotPart (Part { buf = s.buf, from = p, to = q, big = s.big }) (wrapping-add-i64 q 1)
     else BadPart (UnexpectedEof p)
+
+-- | The string that starts `at` bytes into a section.
+read-string-at: Part -> U64 -> GotPart
+read-string-at s at =
+  if s.from <= s.to && le-u64 at (wrapping-i64-to-u64 (wrapping-sub-i64 s.to s.from)) then
+      read-string s (wrapping-add-i64 s.from (wrapping-u64-to-i64 at))
+    else BadPart (UnexpectedEof s.from)
 
 -- | The first position from `p` that holds a zero byte, or `n`.
 #[decreases(n - p)]

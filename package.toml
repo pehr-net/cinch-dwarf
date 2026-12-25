@@ -17,6 +17,7 @@ modules = [
   { path = "dwarf/line.cinch" },
   { path = "dwarf/unit.cinch" },
   { path = "dwarf/locate.cinch" },
+  { path = "dwarf/refer.cinch" },
 ]
 
 # What cinch-bindings' driver writes into a PyPI project and a crate ("Publishing to PyPI and

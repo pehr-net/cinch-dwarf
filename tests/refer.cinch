@@ -1,0 +1,85 @@
+-- | Strings and addresses that a value refers to, in sections written by hand.
+
+import data/core (Cons, List, Nil, None, Some)
+import data/string (String)
+import data/string as string
+import dwarf/error (error-text)
+import dwarf/read (Dwarf32, Dwarf64, Format, Part, copy-of, part-of)
+import dwarf/refer (AddressIs, BadReference, Bases, Neither, Sections, StringAt, bases, resolve)
+import dwarf/unit (AddressIndex, Address, Attribute, Compilation, Data4, Entry, Header, InDebugLineStr, InDebugStr, InSupplementaryStr, SectionOffset, StrOffsetsIndex, Value)
+import tests/check (Outcome, expect-text, outcome, unhex)
+
+export refer-tests
+
+part: String -> Part
+part x = part-of (unhex x) False
+
+-- | `.debug_str` holds "a", "bc" and an unended "d"; `.debug_line_str` "e". The offsets start after a
+-- header of 8 bytes: 2, 0 and 9. The addresses start after one of 4 bytes, in 2 bytes each.
+sections: Sections
+sections = Sections {
+  strings = part "610062630064", line-strings = part "6500",
+  string-offsets = part "0000000000000000020000000000000009000000", addresses = part "0000000034127856" }
+
+header: Format -> I64 -> Header
+header f size = Header {
+  version = 5, format = f, address-size = size, kind = Compilation, abbreviations-at = 0, at = 0,
+  entries = part "", after = 0 }
+
+-- | The first entry's bases: strings from 8, addresses from 4, and a plain number that is no base.
+given: Bases
+given = bases (Entry { offset = 12, depth = 0, tag = 17, children = False, attributes = [
+  Attribute { name = 114, form = 23, value = SectionOffset 8 },
+  Attribute { name = 115, form = 23, value = SectionOffset 4 },
+  Attribute { name = 114, form = 6, value = Data4 3 }] })
+
+asked: Format -> I64 -> Bases -> Value -> String
+asked f size b v = case resolve sections (header f size) b v of
+  StringAt s -> string/concat "string " (text s)
+  AddressIs a -> string/concat "address " (string/from-u64 a)
+  Neither -> "neither"
+  BadReference e -> error-text e
+
+text: Part -> String
+text s = case string/from-bytes (copy-of s) of
+  Some x -> x
+  None -> "not text"
+
+ask: Value -> String
+ask v = asked Dwarf32 2 given v
+
+at-zero: Bases
+at-zero = Bases { strings-from = 0, addresses-from = 0 }
+
+refer-tests: Unit -> List Outcome
+refer-tests _ = [
+  outcome "strings" [
+    expect-text "str 2" (ask (InDebugStr 2)) "string bc",
+    expect-text "the empty string at str 1" (ask (InDebugStr 1)) "string ",
+    expect-text "an unended string" (ask (InDebugStr 5)) "UnexpectedEof",
+    expect-text "the section's end" (ask (InDebugStr 6)) "UnexpectedEof",
+    expect-text "past the section" (ask (InDebugStr 7)) "UnexpectedEof",
+    expect-text "past every section" (ask (InDebugStr 9223372036854775807)) "UnexpectedEof",
+    expect-text "linestr 0" (ask (InDebugLineStr 0)) "string e",
+    expect-text "a supplementary file" (ask (InSupplementaryStr 0)) "neither"
+  ],
+  outcome "strings by number" [
+    expect-text "strx 0" (ask (StrOffsetsIndex 0)) "string bc",
+    expect-text "strx 1" (ask (StrOffsetsIndex 1)) "string a",
+    expect-text "strx 2, which points past the strings" (ask (StrOffsetsIndex 2)) "UnexpectedEof",
+    expect-text "strx 3, past the offsets" (ask (StrOffsetsIndex 3)) "UnexpectedEof",
+    expect-text "strx 0 with no base" (asked Dwarf32 2 at-zero (StrOffsetsIndex 0)) "string a",
+    expect-text "strx 0 in 64-bit DWARF" (asked Dwarf64 2 given (StrOffsetsIndex 0)) "string bc",
+    expect-text "a base past the section" (asked Dwarf32 2 (Bases { strings-from = 21, addresses-from = 0 }) (StrOffsetsIndex 0)) "UnexpectedEof",
+    expect-text "the largest number that fits" (ask (StrOffsetsIndex 4611686018427387903)) "UnexpectedEof",
+    expect-text "the first that does not" (ask (StrOffsetsIndex 4611686018427387904)) "UnsupportedOffset"
+  ],
+  outcome "addresses" [
+    expect-text "an address in the entry" (ask (Address 7)) "address 7",
+    expect-text "addrx 0" (ask (AddressIndex 0)) "address 4660",
+    expect-text "addrx 1" (ask (AddressIndex 1)) "address 22136",
+    expect-text "addrx 2, past the section" (ask (AddressIndex 2)) "UnexpectedEof",
+    expect-text "addrx 0 of 4 bytes" (asked Dwarf32 4 given (AddressIndex 0)) "address 1450709556",
+    expect-text "a number" (ask (Data4 7)) "neither"
+  ]
+]

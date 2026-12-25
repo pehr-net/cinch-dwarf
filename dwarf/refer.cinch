@@ -1,0 +1,110 @@
+-- | What an attribute's value refers to in another section: a string in `.debug_str` or
+-- `.debug_line_str`, or one numbered through `.debug_str_offsets`, and an address numbered in
+-- `.debug_addr`.
+--
+-- A unit's numbers count from bases its first entry gives, so `bases` is asked of that entry and
+-- its answer used for the whole unit. Neither numbered section's own header is read: gimli does not
+-- either, because the split DWARF that came before version 5 wrote none.
+--
+-- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/str.rs, src/read/addr.rs, and from
+-- src/read/dwarf.rs `attr_string`, `attr_address` and the bases of `Unit::new`.
+
+import data/core (Cons, List, Nil)
+import data/machine (eq-u64, gt-u64, wrapping-add-i64, wrapping-add-u64, wrapping-i64-to-u64, wrapping-mul-u64, wrapping-sub-i64, wrapping-sub-u64, wrapping-u64-to-i64)
+import dwarf/error (Error, UnexpectedEof, UnsupportedOffset)
+import dwarf/read (Bad, BadPart, Dwarf32, Dwarf64, Format, Got, GotPart, Part, read-address, read-offset, read-string-at)
+import dwarf/unit (AddressIndex, Address, Attribute, Entry, Header, InDebugLineStr, InDebugStr, SectionOffset, StrOffsetsIndex, Text, Value)
+
+export Sections (..), Bases (..), Referred (..)
+export bases, resolve
+
+-- | The sections referred to; an empty part for one the file does not have.
+data Sections = { strings: Part, line-strings: Part, string-offsets: Part, addresses: Part }
+
+-- | Where a unit's numbers count from, in `.debug_str_offsets` and in `.debug_addr`.
+data Bases = { strings-from: U64, addresses-from: U64 }
+
+-- | A string's bytes without the zero that ends them, an address, `Neither` for a value that is not
+-- one or is in a supplementary file, or why it cannot be read.
+data Referred
+  | StringAt Part
+  | AddressIs U64
+  | Neither
+  | BadReference Error
+
+-- | The bases that a unit's first entry gives, 0 for one it does not. The first unit of a split
+-- file (`.dwo`) counts strings from after the section's header without saying so, and is read
+-- wrongly here.
+bases: Entry -> Bases
+bases x = bases-from x.attributes (Bases { strings-from = 0, addresses-from = 0 })
+
+bases-from: List Attribute -> Bases -> Bases
+bases-from xs b = case xs of
+  Nil -> b
+  Cons x rest -> bases-from rest (based x.name x.value b)
+
+based: U64 -> Value -> Bases -> Bases
+based name v b = case v of
+  SectionOffset at ->
+    if eq-u64 name 114 then Bases { strings-from = at, addresses-from = b.addresses-from }
+      else if eq-u64 name 115 || eq-u64 name 8499 then Bases { strings-from = b.strings-from, addresses-from = at }
+      else b
+  _ -> b
+
+-- | What a value of the unit `h` refers to. A string or an address that the entry holds itself is
+-- given as it is.
+resolve: Sections -> Header -> Bases -> Value -> Referred
+resolve s h b v = case v of
+  Text x -> StringAt x
+  InDebugStr at -> string-of (read-string-at s.strings at)
+  InDebugLineStr at -> string-of (read-string-at s.line-strings at)
+  StrOffsetsIndex i -> numbered-string s h.format b.strings-from i
+  Address a -> AddressIs a
+  AddressIndex i -> numbered-address s.addresses h.address-size b.addresses-from i
+  _ -> Neither
+
+string-of: GotPart -> Referred
+string-of g = case g of
+  BadPart e -> BadReference e
+  GotPart x _ -> StringAt x
+
+numbered-string: Sections -> Format -> U64 -> U64 -> Referred
+numbered-string s f base i = case number-at s.string-offsets base i (offset-size f) of
+  Bad e -> BadReference e
+  Got p _ -> case read-offset s.string-offsets (wrapping-u64-to-i64 p) f of
+    Bad e -> BadReference e
+    Got at _ -> string-of (read-string-at s.strings at)
+
+numbered-address: Part -> I64 -> U64 -> U64 -> Referred
+numbered-address s size base i = case number-at s base i size of
+  Bad e -> BadReference e
+  Got p _ -> case read-address s (wrapping-u64-to-i64 p) size of
+    Bad e -> BadReference e
+    Got a _ -> AddressIs a
+
+offset-size: Format -> I64
+offset-size f = case f of
+  Dwarf32 -> 4
+  Dwarf64 -> 8
+
+-- | The position of entry `i` of those that start `base` bytes into `s`, each of `size` bytes: `Got`
+-- that position twice. It may be the section's end, where the read that follows is refused.
+number-at: Part -> U64 -> U64 -> I64 -> Got
+number-at s base i size =
+  let left = wrapping-i64-to-u64 (wrapping-sub-i64 s.to s.from) in
+  if gt-u64 base left then Bad (UnexpectedEof s.from)
+    else if too-many i size then Bad UnsupportedOffset
+    else
+      let skipped = wrapping-mul-u64 i (wrapping-i64-to-u64 size) in
+      if gt-u64 skipped (wrapping-sub-u64 left base) then Bad (UnexpectedEof s.from)
+        else
+          let p = wrapping-add-i64 s.from (wrapping-u64-to-i64 (wrapping-add-u64 base skipped)) in
+          Got (wrapping-i64-to-u64 p) p
+
+-- | Whether `i` times `size`, which is 1, 2, 4 or 8, passes 64 bits.
+too-many: U64 -> I64 -> Bool
+too-many i size =
+  if size == 8 then gt-u64 i 2305843009213693951
+    else if size == 4 then gt-u64 i 4611686018427387903
+    else if size == 2 then gt-u64 i 9223372036854775807
+    else False

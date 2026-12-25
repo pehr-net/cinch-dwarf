@@ -28,6 +28,11 @@
     ],
     "dwarf/unit.cinch": [
      "src/read/unit.rs"
+    ],
+    "dwarf/refer.cinch": [
+     "src/read/str.rs",
+     "src/read/addr.rs",
+     "src/read/dwarf.rs"
     ]
    }
   }

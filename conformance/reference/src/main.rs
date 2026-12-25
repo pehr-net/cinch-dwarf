@@ -1,8 +1,8 @@
-//! What gimli reads in a directory of raw sections (`line`, `abbrev`, `info`), written as
-//! testee.cinch writes it: every line table, then every unit with its entries. gimli reads units of
+//! What gimli reads in a directory of raw sections (`line`, `abbrev`, `info`, and `str`,
+//! `line_str`, `str_offsets` and `addr`, which attributes refer to), written as testee.cinch writes it: every line table, then every unit with its entries. gimli reads units of
 //! versions 2 and 3 and this library refuses them, so this program refuses them too.
 
-use gimli::{AttributeValue as V, DebugAbbrev, DebugInfo, DebugLine, DebugLineOffset, EndianSlice, Format, Reader, RunTimeEndian, UnitType};
+use gimli::{AttributeValue as V, DebugAbbrev, DebugAddr, DebugAddrBase, DebugInfo, DebugLine, DebugLineOffset, DebugLineStr, DebugStr, DebugStrOffsets, DebugStrOffsetsBase, EndianSlice, Format, Reader, RunTimeEndian, UnitType};
 use std::fmt::Write as _;
 use std::io::Write as _;
 
@@ -92,6 +92,24 @@ fn lines(section: &[u8], order: RunTimeEndian, out: &mut String) {
     }
 }
 
+/// The sections attributes refer to.
+struct Others<'a> { strings: DebugStr<R<'a>>, line_strings: DebugLineStr<R<'a>>, offsets: DebugStrOffsets<R<'a>>, addresses: DebugAddr<R<'a>> }
+
+/// Where a unit's numbers count from, by its first entry, as gimli's Unit::new takes them.
+struct Bases { strings: DebugStrOffsetsBase, addresses: DebugAddrBase }
+
+/// What a value refers to outside its entry, after " = ".
+fn referred(o: &Others, b: &Bases, e: gimli::Encoding, v: V<R>) -> String {
+    let said = match v {
+        V::DebugStrRef(at) => o.strings.get_str(at).map(|s| hex(&s)),
+        V::DebugLineStrRef(at) => o.line_strings.get_str(at).map(|s| hex(&s)),
+        V::DebugStrOffsetsIndex(i) => o.offsets.get_str_offset(e.format, b.strings, i).and_then(|at| o.strings.get_str(at)).map(|s| hex(&s)),
+        V::DebugAddrIndex(i) => o.addresses.get_address(e.address_size, b.addresses, i).map(|a| a.to_string()),
+        _ => return String::new(),
+    };
+    format!(" = {}", said.unwrap_or_else(error))
+}
+
 /// The version of the unit at `at`, when the unit's length holds one and fits the section.
 fn version(section: &[u8], at: usize, order: RunTimeEndian) -> Option<u16> {
     let mut r = EndianSlice::new(section.get(at..)?, order);
@@ -99,7 +117,7 @@ fn version(section: &[u8], at: usize, order: RunTimeEndian) -> Option<u16> {
     r.split(length).ok()?.read_u16().ok()
 }
 
-fn units(section: &[u8], abbrev: &[u8], order: RunTimeEndian, out: &mut String) {
+fn units(section: &[u8], abbrev: &[u8], others: &Others, order: RunTimeEndian, out: &mut String) {
     let info = DebugInfo::new(section, order);
     let shapes = DebugAbbrev::new(abbrev, order);
     let mut units = info.units();
@@ -125,12 +143,22 @@ fn units(section: &[u8], abbrev: &[u8], order: RunTimeEndian, out: &mut String) 
             Ok(t) => t,
             Err(e) => { let _ = writeln!(out, "entry {}", error(e)); continue; }
         };
+        let mut bases: Option<Bases> = None;
         let mut raw = h.entries_raw(&table, None).unwrap();
         while !raw.is_empty() {
             let mut e = gimli::DebuggingInformationEntry::null();
             if let Err(x) = raw.read_entry(&mut e) { let _ = writeln!(out, "entry {}", error(x)); break; }
             let _ = writeln!(out, "entry {} {} {} {}", e.offset().0, e.depth(), e.tag().0, e.has_children() as u8);
-            for a in e.attrs() { let _ = writeln!(out, "  {} {} {}", a.name().0, a.form().0, value(a.raw_value())); }
+            let bases = bases.get_or_insert_with(|| {
+                let mut b = Bases { strings: DebugStrOffsetsBase(0), addresses: DebugAddrBase(0) };
+                for a in e.attrs() {
+                    match a.value() { V::DebugStrOffsetsBase(x) => b.strings = x, V::DebugAddrBase(x) => b.addresses = x, _ => {} }
+                }
+                b
+            });
+            for a in e.attrs() {
+                let _ = writeln!(out, "  {} {} {}{}", a.name().0, a.form().0, value(a.raw_value()), referred(others, bases, h.encoding(), a.raw_value()));
+            }
         }
     }
 }
@@ -141,6 +169,11 @@ fn main() {
     let read = |n: &str| std::fs::read(format!("{}/{n}", args[1])).unwrap_or_default();
     let mut out = String::new();
     lines(&read("line"), order, &mut out);
-    units(&read("info"), &read("abbrev"), order, &mut out);
+    let (strings, line_strings, offsets, addresses) = (read("str"), read("line_str"), read("str_offsets"), read("addr"));
+    let others = Others {
+        strings: DebugStr::new(&strings, order), line_strings: DebugLineStr::from(EndianSlice::new(&line_strings, order)),
+        offsets: DebugStrOffsets::from(EndianSlice::new(&offsets, order)), addresses: DebugAddr::from(EndianSlice::new(&addresses, order)),
+    };
+    units(&read("info"), &read("abbrev"), &others, order, &mut out);
     std::io::stdout().write_all(out.as_bytes()).unwrap();
 }
