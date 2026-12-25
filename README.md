@@ -80,7 +80,9 @@ rows of the ports' shared list of assumptions, which port.json answers.
 
 ## Conformance
 
-Run on 2026-12-25 with no differences, before numbers with nothing to count from were refused. There is no official DWARF test suite that
+Run on 2026-12-25 with no differences: 31 of 31 undamaged programs and 9,000 of 9,000 damaged copies read as gimli
+reads them, 30 of 30 samples as readelf and llvm-dwarfdump do, and 3,913 answers that this library refuses by its
+own rule were refused as stated, counted apart. There is no official DWARF test suite that
 we know of. The step `conformance` builds one C
 file with every C compiler on the machine, in DWARF 2 to 5, 32-bit and 64-bit, at two optimisation
 levels, and asks three judges about it:
