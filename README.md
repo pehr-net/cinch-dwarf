@@ -22,7 +22,7 @@ programs that must be refused. Do not depend on this library yet.
 
 | Part | What is read | State |
 | --- | --- | --- |
-| `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row | Compiles; tests by hand pass |
+| `.debug_line` | Tables of versions 2 to 5: header, directories and files, every row | Agrees with three other readers |
 | | The row that covers an address | Written, never compiled |
 | `.debug_abbrev`, `.debug_info` | Units of versions 4 and 5: headers, entries with their depth, every attribute form as its raw value | Written, never compiled |
 | `.debug_str`, `.debug_line_str` | The names of a line table's files and directories | Written, never compiled |
