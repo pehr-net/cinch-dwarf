@@ -9,10 +9,10 @@
 
 import data/core (Cons, Err, List, Nil, None, Ok, Option, Result, Some)
 import data/list as list
-import data/machine (eq-u64, gt-u64, lt-u64, wrapping-add-i64, wrapping-sub-i64, wrapping-u64-to-i64)
+import data/machine (bit-or-i64, eq-u64, gt-u64, lt-u64, wrapping-add-i64, wrapping-i64-to-u64, wrapping-shl-i64, wrapping-sub-i64, wrapping-u64-to-i64)
 import dwarf/abbrev (Abbreviations, Spec, find)
-import dwarf/error (Error, InvalidAbbreviationCode, InvalidImplicitConst, UnknownForm, UnknownUnitType, UnknownVersion)
-import dwarf/read (Bad, BadLength, BadPart, Dwarf32, Dwarf64, Format, Got, GotLength, GotPart, Part, read-address, read-address-size, read-length, read-offset, read-sleb, read-string, read-u8, read-uint, read-uleb, read-uleb16, split)
+import dwarf/error (Error, InvalidAbbreviationCode, InvalidImplicitConst, UnexpectedEof, UnknownForm, UnknownUnitType, UnknownVersion, UnsupportedAddressSize)
+import dwarf/read (Bad, BadLength, BadPart, Dwarf32, Dwarf64, Format, Got, GotLength, GotPart, Part, four-at, in-part, read-address-size, read-length, read-offset, read-sleb, read-string, read-u8, read-uint, read-uleb, read-uleb16, split, two-at)
 
 export Kind (..), Header (..), Value (..), Attribute (..), Entry (..), State (..), Step (..)
 export header, start, next
@@ -130,7 +130,7 @@ next: Header -> Abbreviations -> State -> Step
 next h shapes st =
   let offset = wrapping-sub-i64 st.at h.at in
   if st.at >= (h.entries).to then End
-    else case read-uleb h.entries st.at of
+    else case leb h.entries st.at of
       Bad e -> Fail e
       Got code q ->
         if eq-u64 code 0 then EntryAt
@@ -147,80 +147,168 @@ next h shapes st =
 attributes: Header -> List Spec -> I64 -> List Attribute -> Result Error (List Attribute, I64)
 attributes h specs p acc = case specs of
   Nil -> Ok (list/reverse acc, p)
-  Cons x rest -> case value h (h.entries).to p x x.form of
+  Cons x rest -> case value h p x x.form of
     BadValue e -> Err e
     GotValue v q -> attributes h rest q (Attribute { name = x.name, form = x.form, value = v } : acc)
 
 -- Values ------------------------------------------------------------------------------
 
--- | The value at `p` in the form `form`. An indirect form is read from the data, and may be
--- indirect again.
-#[decreases(n - p)]
-value: Header -> I64 -> I64 -> Spec -> U64 -> GotValue
-value h n p x form =
-  if eq-u64 form 22 then case read-uleb16 h.entries p of
-      Bad e -> BadValue e
-      Got inner q -> if p < n && p < q then value h n q x inner else BadValue (UnknownForm form)
+-- The readers here that make a `Got` or a `GotValue` keep to what lets Stage 3 return it in registers;
+-- dwarf/read says what that is.
+
+-- | The value at `p` in the form `form`.
+value: Header -> I64 -> Spec -> U64 -> GotValue
+value h p x form =
+  if eq-u64 form 22 then case indirect h (h.entries).to p x of
+      GotValue v q -> GotValue v q
+      BadValue e -> BadValue e
     else direct h p x form
 
+-- | The value of an indirect form, which is read from the data and may be indirect again.
+#[decreases(n - p)]
+indirect: Header -> I64 -> I64 -> Spec -> GotValue
+indirect h n p x = case read-uleb16 h.entries p of
+  Bad e -> BadValue e
+  Got form q ->
+    if p < n && p < q then (if eq-u64 form 22 then indirect h n q x else direct h q x form)
+      else BadValue (UnknownForm form)
+
+-- | A value whose form is not indirect. Most are one number, which `number` reads and `meant` names.
 direct: Header -> I64 -> Spec -> U64 -> GotValue
 direct h p x form =
+  let f = wrapping-u64-to-i64 form in
+  let w = width h f in
+  if w < 0 then other h p x form
+    else case number h.entries p w of
+      Got v q -> GotValue (meant h.format x.name f v) q
+      Bad e -> BadValue e
+
+-- | How the number of a form is stored: its bytes, 0 for an unsigned LEB128 number, 9 for a signed
+-- one, or -1 when the form is not one number.
+width: Header -> I64 -> I64
+width h f = case f of
+  1 -> let n = h.address-size in if n == 1 || n == 2 || n == 4 || n == 8 then n else -1
+  5 -> 2
+  6 -> 4
+  7 -> 8
+  11 -> 1
+  12 -> 1
+  13 -> 9
+  14 -> offset-width h.format
+  15 -> 0
+  16 -> offset-width h.format
+  17 -> 1
+  18 -> 2
+  19 -> 4
+  20 -> 8
+  21 -> 0
+  23 -> offset-width h.format
+  26 -> 0
+  27 -> 0
+  28 -> 4
+  29 -> offset-width h.format
+  31 -> offset-width h.format
+  32 -> 8
+  34 -> 0
+  35 -> 0
+  36 -> 8
+  37 -> 1
+  38 -> 2
+  39 -> 3
+  40 -> 4
+  41 -> 1
+  42 -> 2
+  43 -> 3
+  44 -> 4
+  7937 -> 0
+  7938 -> 0
+  7968 -> offset-width h.format
+  7969 -> offset-width h.format
+  _ -> -1
+
+offset-width: Format -> I64
+offset-width f = case f of
+  Dwarf32 -> 4
+  Dwarf64 -> 8
+
+-- | The number stored as `width` says.
+number: Part -> I64 -> I64 -> Got
+number s p w =
+  if w == 0 then leb s p
+    else if w == 1 then fixed p (in-part s p) 1
+    else if w == 4 then fixed p (four-at s p) 4
+    else if w == 2 then fixed p (two-at s p) 2
+    else if w == 8 then eight s p
+    else case (if w == 3 then read-uint s p 3 else read-sleb s p) of
+      Got v q -> Got v q
+      Bad e -> Bad e
+
+-- | `v` of `w` bytes read at `p`, or a refusal when it is -1.
+fixed: I64 -> I64 -> I64 -> Got
+fixed p v w = if v < 0 then Bad (UnexpectedEof p) else Got (wrapping-i64-to-u64 v) (wrapping-add-i64 p w)
+
+eight: Part -> I64 -> Got
+eight s p =
+  let a = four-at s p in
+  let b = four-at s (wrapping-add-i64 p 4) in
+  if a < 0 || b < 0 then Bad (UnexpectedEof p)
+    else Got (wrapping-i64-to-u64 (if s.big then bit-or-i64 (wrapping-shl-i64 a 32) b else bit-or-i64 (wrapping-shl-i64 b 32) a)) (wrapping-add-i64 p 8)
+
+-- | An unsigned LEB128 number; one of a single byte needs no loop.
+leb: Part -> I64 -> Got
+leb s p =
+  let c = in-part s p in
+  if 0 <= c && c < 128 then Got (wrapping-i64-to-u64 c) (wrapping-add-i64 p 1)
+    else case read-uleb s p of
+      Got v q -> Got v q
+      Bad e -> Bad e
+
+-- | What a form's number is.
+meant: Format -> U64 -> I64 -> U64 -> Value
+meant format name f v = case f of
+  1 -> Address v
+  5 -> Data2 v
+  6 -> if is-short format && names-section name then SectionOffset v else Data4 v
+  7 -> if not (is-short format) && names-section name then SectionOffset v else Data8 v
+  11 -> Data1 v
+  12 -> Flag (if eq-u64 v 0 then False else True)
+  13 -> Signed v
+  14 -> InDebugStr v
+  15 -> Unsigned v
+  16 -> InfoRef v
+  23 -> SectionOffset v
+  26 -> StrOffsetsIndex v
+  28 -> SupplementaryRef v
+  29 -> InSupplementaryStr v
+  31 -> InDebugLineStr v
+  32 -> SignatureRef v
+  34 -> LocationListIndex v
+  35 -> RangeListIndex v
+  36 -> SupplementaryRef v
+  7937 -> AddressIndex v
+  7938 -> StrOffsetsIndex v
+  7968 -> SupplementaryRef v
+  7969 -> InSupplementaryStr v
+  _ -> if f <= 21 then UnitRef v else if 37 <= f && f <= 40 then StrOffsetsIndex v else AddressIndex v
+
+-- | The forms that are not one number: bytes, a string, a flag or a constant kept with the shape.
+other: Header -> I64 -> Spec -> U64 -> GotValue
+other h p x form =
   let s = h.entries in
   case wrapping-u64-to-i64 form of
-    1 -> number Address (read-address s p h.address-size)
+    1 -> BadValue (UnsupportedAddressSize (wrapping-i64-to-u64 h.address-size))
     3 -> sized Block s (read-uint s p 2)
     4 -> sized Block s (read-uint s p 4)
-    5 -> number Data2 (read-uint s p 2)
-    6 -> number (if is-short h.format && names-section x.name then SectionOffset else Data4) (read-uint s p 4)
-    7 -> number (if is-short h.format then Data8 else if names-section x.name then SectionOffset else Data8) (read-uint s p 8)
     8 -> part Text (read-string s p)
     9 -> sized Block s (read-uleb s p)
     10 -> sized Block s (read-u8 s p)
-    11 -> number Data1 (read-u8 s p)
-    12 -> number (\v -> Flag (if eq-u64 v 0 then False else True)) (read-u8 s p)
-    13 -> number Signed (read-sleb s p)
-    14 -> number InDebugStr (read-offset s p h.format)
-    15 -> number Unsigned (read-uleb s p)
-    16 -> number InfoRef (read-offset s p h.format)
-    17 -> number UnitRef (read-u8 s p)
-    18 -> number UnitRef (read-uint s p 2)
-    19 -> number UnitRef (read-uint s p 4)
-    20 -> number UnitRef (read-uint s p 8)
-    21 -> number UnitRef (read-uleb s p)
-    23 -> number SectionOffset (read-offset s p h.format)
     24 -> sized Expression s (read-uleb s p)
     25 -> GotValue (Flag True) p
-    26 -> number StrOffsetsIndex (read-uleb s p)
-    27 -> number AddressIndex (read-uleb s p)
-    28 -> number SupplementaryRef (read-uint s p 4)
-    29 -> number InSupplementaryStr (read-offset s p h.format)
     30 -> part Data16 (split s p 16)
-    31 -> number InDebugLineStr (read-offset s p h.format)
-    32 -> number SignatureRef (read-uint s p 8)
     33 -> case x.constant of
       None -> BadValue InvalidImplicitConst
       Some v -> GotValue (Signed v) p
-    34 -> number LocationListIndex (read-uleb s p)
-    35 -> number RangeListIndex (read-uleb s p)
-    36 -> number SupplementaryRef (read-uint s p 8)
-    37 -> number StrOffsetsIndex (read-u8 s p)
-    38 -> number StrOffsetsIndex (read-uint s p 2)
-    39 -> number StrOffsetsIndex (read-uint s p 3)
-    40 -> number StrOffsetsIndex (read-uint s p 4)
-    41 -> number AddressIndex (read-u8 s p)
-    42 -> number AddressIndex (read-uint s p 2)
-    43 -> number AddressIndex (read-uint s p 3)
-    44 -> number AddressIndex (read-uint s p 4)
-    7937 -> number AddressIndex (read-uleb s p)
-    7938 -> number StrOffsetsIndex (read-uleb s p)
-    7968 -> number SupplementaryRef (read-offset s p h.format)
-    7969 -> number InSupplementaryStr (read-offset s p h.format)
     _ -> BadValue (UnknownForm form)
-
-number: (U64 -> Value) -> Got -> GotValue
-number made g = case g of
-  Bad e -> BadValue e
-  Got v q -> GotValue (made v) q
 
 part: (Part -> Value) -> GotPart -> GotValue
 part made g = case g of

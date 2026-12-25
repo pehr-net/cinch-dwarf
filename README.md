@@ -37,6 +37,7 @@ Python**, installed as a wheel and as a crate, it gives the right answer on 52 o
 | 32-bit and 64-bit DWARF, either byte order, addresses of 1, 2, 4 and 8 bytes | | In the readers |
 | Units of versions 2 and 3 | Nothing: refused by their version, though line tables of versions 2 and 3 are read (below) | Left out |
 | Location and range lists, expressions evaluated, unwinding, `.debug_names`, split DWARF packages, `.debug_types`, writing | Nothing | Left out |
+| Reading an entry's attributes one at a time, without a list | Nothing yet: `next` gives every entry with the list of all its attributes, also to a caller that needs one of them. Making and dropping that list is a large part of the reading time | Not written yet |
 | Relocatable `.o` files | Nothing: their sections need relocations applied first | Left out |
 
 The library takes sections as `Bytes`. Finding them in a file is the standard library's `data/elf`.

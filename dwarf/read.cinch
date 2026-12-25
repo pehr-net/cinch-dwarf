@@ -9,12 +9,12 @@
 -- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/reader.rs, src/leb128.rs.
 
 import data/bytes as bytes
-import data/machine (bit-and-i64, bit-or-u64, eq-u64, gt-u64, le-u64, lt-u64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u64, wrapping-shl-u64, wrapping-sub-i64, wrapping-u64-to-i64)
+import data/machine (bit-and-i64, bit-or-i64, bit-or-u64, eq-u64, gt-u64, le-u64, lt-u64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u64, wrapping-shl-i64, wrapping-shl-u64, wrapping-sub-i64, wrapping-u64-to-i64)
 import data/nat as nat
 import dwarf/error (BadSignedLeb128, BadUnsignedLeb128, Error, UnexpectedEof, UnknownReservedLength, UnsupportedAddressSize)
 
 export Part (..), Format (..), Got (..), GotPart (..), GotLength (..)
-export part-of, byte-at, copy-of, read-u8, read-uint, read-uleb, read-uleb16, read-sleb
+export part-of, byte-at, in-part, two-at, four-at, copy-of, read-u8, read-uint, read-uleb, read-uleb16, read-sleb
 export read-offset, read-length, read-address, read-address-size, split, read-string, read-string-at
 
 -- | The bytes from `from` up to `to` of a section, and its byte order.
@@ -75,9 +75,61 @@ read-u8 s p =
       if c < 0 then Bad (UnexpectedEof p) else Got (wrapping-i64-to-u64 c) (wrapping-add-i64 p 1)
     else Bad (UnexpectedEof p)
 
+-- Stage 3 returns a `Got` in registers, and makes no object of it, when its maker does not call
+-- itself, its caller matches on it at once, and both are in one module. A reader elsewhere that runs
+-- once per value makes its own `Got` from `in-part`, `two-at` and `four-at`, which answer with a
+-- plain number.
+
+-- | The byte at `i`, or -1 outside the part.
+#[inline(always)]
+in-part: Part -> I64 -> I64
+in-part s i = if i < s.to then byte-at s.buf i else -1
+
+-- | The number of two bytes at `p` in the section's byte order, or -1 when they are not all there.
+two-at: Part -> I64 -> I64
+two-at s p =
+  let a = in-part s p in
+  let b = in-part s (wrapping-add-i64 p 1) in
+  if a < 0 || b < 0 then -1
+    else if s.big then bit-or-i64 (wrapping-shl-i64 a 8) b
+    else bit-or-i64 (wrapping-shl-i64 b 8) a
+
+-- | The same of four bytes.
+four-at: Part -> I64 -> I64
+four-at s p =
+  let a = two-at s p in
+  let b = two-at s (wrapping-add-i64 p 2) in
+  if a < 0 || b < 0 then -1
+    else if s.big then bit-or-i64 (wrapping-shl-i64 a 16) b
+    else bit-or-i64 (wrapping-shl-i64 b 16) a
+
+read-u16: Part -> I64 -> Got
+read-u16 s p =
+  let v = two-at s p in
+  if v < 0 then Bad (UnexpectedEof p) else Got (wrapping-i64-to-u64 v) (wrapping-add-i64 p 2)
+
+read-u32: Part -> I64 -> Got
+read-u32 s p =
+  let v = four-at s p in
+  if v < 0 then Bad (UnexpectedEof p) else Got (wrapping-i64-to-u64 v) (wrapping-add-i64 p 4)
+
+read-u64: Part -> I64 -> Got
+read-u64 s p =
+  let a = four-at s p in
+  let b = four-at s (wrapping-add-i64 p 4) in
+  if a < 0 || b < 0 then Bad (UnexpectedEof p)
+    else Got (wrapping-i64-to-u64 (if s.big then bit-or-i64 (wrapping-shl-i64 a 32) b else bit-or-i64 (wrapping-shl-i64 b 32) a)) (wrapping-add-i64 p 8)
+
 -- | An unsigned integer of `n` bytes, 1 to 8, in the section's byte order.
 read-uint: Part -> I64 -> Nat -> Got
-read-uint s p n = if s.big then big-end s p p n 0 else little-end s p p n 0 0
+read-uint s p n =
+  if n == 4 then read-u32 s p
+    else if n == 8 then read-u64 s p
+    else if n == 2 then read-u16 s p
+    else if n == 1 then read-u8 s p
+    else case (if s.big then big-end s p p n 0 else little-end s p p n 0 0) of
+      Got v q -> Got v q
+      Bad e -> Bad e
 
 -- | The `n` bytes from `p`, the most significant first; `v` is made of the ones before them.
 #[decreases(n)]
@@ -108,7 +160,12 @@ shifted c shift = wrapping-shl-u64 (wrapping-i64-to-u64 c) (wrapping-i64-to-u32 
 
 -- | An unsigned LEB128 number: at most ten bytes, the tenth at most 1, so that it fits 64 bits.
 read-uleb: Part -> I64 -> Got
-read-uleb s p = uleb-from s p 0 0 10
+read-uleb s p =
+  let c = in-part s p in
+  if 0 <= c && c < 128 then Got (wrapping-i64-to-u64 c) (wrapping-add-i64 p 1)
+    else case uleb-from s p 0 0 10 of
+      Got v q -> Got v q
+      Bad e -> Bad e
 
 -- | `k` is how many bytes are still allowed.
 #[decreases(k)]
@@ -128,7 +185,12 @@ uleb-from s p shift v k =
 -- | An unsigned LEB128 number that must fit 16 bits, in at most three bytes: attribute names,
 -- tags and forms.
 read-uleb16: Part -> I64 -> Got
-read-uleb16 s p = uleb16-from s p 0 0 3
+read-uleb16 s p =
+  let c = in-part s p in
+  if 0 <= c && c < 128 then Got (wrapping-i64-to-u64 c) (wrapping-add-i64 p 1)
+    else case uleb16-from s p 0 0 3 of
+      Got v q -> Got v q
+      Bad e -> Bad e
 
 #[decreases(k)]
 uleb16-from: Part -> I64 -> I64 -> U64 -> Nat -> Got
@@ -146,7 +208,9 @@ uleb16-from s p shift v k =
 
 -- | A signed LEB128 number: at most ten bytes, the tenth 0 or 127, its sign repeated.
 read-sleb: Part -> I64 -> Got
-read-sleb s p = sleb-from s p 0 0 10
+read-sleb s p = case sleb-from s p 0 0 10 of
+  Got v q -> Got v q
+  Bad e -> Bad e
 
 #[decreases(k)]
 sleb-from: Part -> I64 -> I64 -> U64 -> Nat -> Got
