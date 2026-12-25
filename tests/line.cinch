@@ -8,7 +8,7 @@ import dwarf/line (End, Fail, Header, RowAt, State, header, next, start)
 import dwarf/read (part-of)
 import tests/check (Outcome, expect-text, outcome, unhex)
 
-export line-tests
+export line-tests, unit
 
 -- | The rows of the unit at the start of `hex`, one "address:line" each, and how they ended.
 rows-of: String -> String

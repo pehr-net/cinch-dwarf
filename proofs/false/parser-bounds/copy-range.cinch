@@ -1,0 +1,18 @@
+-- | False bounds: dwarf/read's `copy-of` without its test that the range ends in the buffer.
+
+import data/bytes as bytes
+import data/core
+import data/nat as nat
+
+copy-of: Bytes -> I64 -> I64 -> Bytes
+copy-of b from to =
+  if 0 <= from && 0 <= to then
+      let at = nat/from-i64 from in
+      let size = nat/from-i64 to in
+      let out = bytes/new size in
+      let _ = bytes/copy-range out b 0 at size in
+      out
+    else bytes/new 0
+
+main: [IO] Int
+main = if eq-i64 (bytes/len-i64 (copy-of (bytes/new 4) 0 2)) 2 then 0 else 1

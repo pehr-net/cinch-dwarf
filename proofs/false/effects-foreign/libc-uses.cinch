@@ -1,0 +1,8 @@
+-- | A false foreign list: a byte-at that calls the C library from a prim.
+-- The effects keys are read from libc-uses/read.cinch.
+import data/bytes as bytes
+import data/core
+import proofs/false/effects-foreign/libc-uses/read as changed
+
+main: [IO] Int
+main = if eq-i64 (changed/byte-at (bytes/new 4) 0) 0 then 0 else 1

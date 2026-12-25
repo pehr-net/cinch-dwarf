@@ -1,0 +1,72 @@
+-- | Numbers, strings and ranges read from a few bytes.
+
+import data/core (List)
+import data/machine (wrapping-u64-to-i64)
+import data/string (String)
+import data/string as string
+import dwarf/error (error-text)
+import dwarf/read (Bad, BadLength, BadPart, Dwarf32, Dwarf64, Got, GotLength, GotPart, Part, part-of, read-length, read-sleb, read-string, read-uint, read-uleb, read-uleb16, split)
+import tests/check (Outcome, expect-text, outcome, unhex)
+
+export read-tests
+
+little: String -> Part
+little hex = part-of (unhex hex) False
+
+-- | A number and the position after it.
+number: Got -> String
+number g = case g of
+  Bad e -> error-text e
+  Got v p -> string/concat-all [string/from-u64 v, " to ", string/from-i64 p]
+
+signed: Got -> String
+signed g = case g of
+  Bad e -> error-text e
+  Got v p -> string/concat-all [string/from-i64 (wrapping-u64-to-i64 v), " to ", string/from-i64 p]
+
+range: GotPart -> String
+range g = case g of
+  BadPart e -> error-text e
+  GotPart s p -> string/concat-all [string/from-i64 s.from, "..", string/from-i64 s.to, " to ", string/from-i64 p]
+
+length: GotLength -> String
+length g = case g of
+  BadLength e -> error-text e
+  GotLength n f p ->
+    let width = case f of
+      Dwarf32 -> "32"
+      Dwarf64 -> "64"
+    in
+    string/concat-all [string/from-u64 n, " in ", width, " to ", string/from-i64 p]
+
+read-tests: Unit -> List Outcome
+read-tests _ = [
+  outcome "fixed widths" [
+    expect-text "little-endian" (number (read-uint (little "0102030405060708") 0 8)) "578437695752307201 to 8",
+    expect-text "big-endian" (number (read-uint (part-of (unhex "010203") True) 0 3)) "66051 to 3",
+    expect-text "one byte short" (number (read-uint (little "010203") 0 4)) "UnexpectedEof",
+    expect-text "before the section" (number (read-uint (little "010203") (-1) 1)) "UnexpectedEof"
+  ],
+  outcome "LEB128" [
+    expect-text "two bytes" (number (read-uleb (little "8001") 0)) "128 to 2",
+    expect-text "the largest" (number (read-uleb (little "ffffffffffffffffff01") 0)) "18446744073709551615 to 10",
+    expect-text "past 64 bits" (number (read-uleb (little "ffffffffffffffffff02") 0)) "BadUnsignedLeb128",
+    expect-text "padded" (number (read-uleb (little "828000") 0)) "2 to 3",
+    expect-text "cut short" (number (read-uleb (little "80") 0)) "UnexpectedEof",
+    expect-text "16 bits" (number (read-uleb16 (little "ffff03") 0)) "65535 to 3",
+    expect-text "past 16 bits" (number (read-uleb16 (little "ffff04") 0)) "BadUnsignedLeb128",
+    expect-text "minus 2" (signed (read-sleb (little "7e") 0)) "-2 to 1",
+    expect-text "minus 129" (signed (read-sleb (little "ff7e") 0)) "-129 to 2",
+    expect-text "the least" (signed (read-sleb (little "8080808080808080807f") 0)) "-9223372036854775808 to 10",
+    expect-text "past 64 signed bits" (signed (read-sleb (little "80808080808080808001") 0)) "BadSignedLeb128"
+  ],
+  outcome "lengths, ranges and strings" [
+    expect-text "32-bit" (length (read-length (little "efffffff") 0)) "4294967279 in 32 to 4",
+    expect-text "64-bit" (length (read-length (little "ffffffff0500000000000000") 0)) "5 in 64 to 12",
+    expect-text "reserved" (length (read-length (little "f0ffffff") 0)) "UnknownReservedLength(4294967280)",
+    expect-text "a range" (range (split (little "00000000") 1 2)) "1..3 to 3",
+    expect-text "a range too long" (range (split (little "00000000") 1 18446744073709551615)) "UnexpectedEof",
+    expect-text "a string" (range (read-string (little "00616200") 1)) "1..3 to 4",
+    expect-text "a string with no end" (range (read-string (little "6162") 0)) "UnexpectedEof"
+  ]
+]

@@ -1,0 +1,11 @@
+-- | False bounds: dwarf/read's `byte-at` without its test against the length, so a reader that
+-- runs off the end of the section loads past it.
+
+import data/bytes as bytes
+import data/core
+
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i then u8-to-i64 (bytes/get-u8-at b i) else -1
+
+main: [IO] Int
+main = if eq-i64 (byte-at (bytes/new 4) 0) 0 then 0 else 1

@@ -1,0 +1,14 @@
+-- | dwarf/read's byte-at through the C library's labs, named only in a `uses` clause.
+import data/core
+import dwarf/read as real
+
+export byte-at
+
+prim c-labs: I64 -> I64
+  unsafe llvm {
+    %r = call i64 @labs(i64 %0)
+    ret i64 %r
+  } uses (labs: I64 -> I64)
+
+byte-at: Bytes -> I64 -> I64
+byte-at b i = c-labs (real/byte-at b i)

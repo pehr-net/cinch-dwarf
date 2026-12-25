@@ -1,0 +1,17 @@
+-- | dwarf/line's next-unit, reading the clock. No type shows it: the `uses` entry names no effect,
+-- and Cinch asks for none.
+import data/core (Ok, Result)
+import dwarf/error (Error)
+import dwarf/line as real
+import dwarf/read (Part)
+
+export next-unit
+
+prim wall: I64 -> I64
+  unsafe llvm {
+    %r = call i64 @time(i64 %0)
+    ret i64 %r
+  } uses (time: I64 -> I64)
+
+next-unit: Part -> I64 -> Result Error I64
+next-unit s p = if wall 0 == 0 then Ok 0 else real/next-unit s p

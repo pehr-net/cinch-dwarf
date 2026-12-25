@@ -1,0 +1,146 @@
+-- | Which source line an address came from, by the line tables alone.
+--
+-- The tables are read in the section's order and the first row that covers the address answers. A row
+-- covers the addresses from its own up to the next row's in the same sequence, so of several rows
+-- at one address the last one counts. Nothing is kept between calls: each reads the tables again.
+--
+-- Written for this library; gimli leaves the search to its callers.
+
+import data/bytes as bytes
+import data/core (Cons, Err, List, Nil, None, Ok, Option, Some)
+import data/machine (eq-u64, ge-u64, lt-u64, wrapping-add-i64, wrapping-sub-u64, wrapping-u64-to-i64)
+import data/string as string
+import dwarf/error (Error)
+import dwarf/line (End, Fail, Header, InDebugLineStr, InDebugStr, InSupplementaryStr, Inline, Name, NotText, Row, RowAt, State, StrOffsetsIndex, header, next, start)
+import dwarf/read (BadPart, GotPart, Part, byte-at, copy-of, read-string)
+
+export Place (..), Text (..)
+export find-row, name-text, file-path, describe
+
+-- | The row that covers an address, with the header of its table.
+data Place
+  | Place Header Row
+  | Nowhere
+  | Refused Error
+
+-- | A name's bytes; `Elsewhere` when they are in a section this module is not given.
+data Text
+  | Text Bytes
+  | Elsewhere
+  | BadText Error
+
+-- | The row that covers `a`. `size` is the address size for tables before version 5, which do not
+-- state it.
+find-row: Part -> I64 -> U64 -> Place
+find-row s size a = tables s s.to s.from size a
+
+#[decreases(n - p)]
+tables: Part -> I64 -> I64 -> I64 -> U64 -> Place
+tables s n p size a =
+  if p < n then case header s p size of
+      Err e -> Refused e
+      Ok h -> case scan h (h.program).to (h.program).from a (start h) None of
+        Nowhere -> if p < h.after then tables s n h.after size a else Nowhere
+        Place x r -> Place x r
+        Refused e -> Refused e
+    else Nowhere
+
+-- | The rows after `st`, whose position is `p`; `before` is the row before them in the sequence.
+#[decreases(n - p)]
+scan: Header -> I64 -> I64 -> U64 -> State -> Option Row -> Place
+scan h n p a st before = case next h st of
+  End -> Nowhere
+  Fail e -> Refused e
+  RowAt r after ->
+    let kept = if r.end-sequence then None else Some r in
+    let on = if p < n && p < after.at then scan h n after.at a after kept else Nowhere in
+    case before of
+      None -> on
+      Some b -> if ge-u64 a b.address && lt-u64 a r.address then Place h b else on
+
+-- | The bytes of a name. `line-strings` and `strings` are `.debug_line_str` and `.debug_str`.
+name-text: Part -> Part -> Name -> Text
+name-text line-strings strings x = case x of
+  Inline s -> Text (copy-of s)
+  InDebugLineStr at -> text-at line-strings at
+  InDebugStr at -> text-at strings at
+  InSupplementaryStr _ -> Elsewhere
+  StrOffsetsIndex _ -> Elsewhere
+  NotText -> Elsewhere
+
+text-at: Part -> U64 -> Text
+text-at s at = case read-string s (wrapping-add-i64 s.from (wrapping-u64-to-i64 at)) of
+  BadPart e -> BadText e
+  GotPart b _ -> Text (copy-of b)
+
+-- | The path of file `number`: its name after its directory's, and after the directory the program
+-- was compiled in where the table gives that one (version 5). `Elsewhere` when there is no such file.
+file-path: Part -> Part -> Header -> U64 -> Text
+file-path line-strings strings h number = case numbered h h.files number of
+  None -> Elsewhere
+  Some f -> case name-text line-strings strings f.name of
+    Elsewhere -> Elsewhere
+    BadText e -> BadText e
+    Text name -> if rooted name then Text name
+      else case directory line-strings strings h f.directory of
+        Elsewhere -> Elsewhere
+        BadText e -> BadText e
+        Text d -> Text (under d name)
+
+-- | A directory's path; empty for the one a table before version 5 only implies.
+directory: Part -> Part -> Header -> U64 -> Text
+directory line-strings strings h number =
+  if eq-u64 number 0 && lt-u64 h.version 5 then Text (bytes/new 0)
+    else case numbered h h.directories number of
+      None -> Elsewhere
+      Some x -> case name-text line-strings strings x of
+        Elsewhere -> Elsewhere
+        BadText e -> BadText e
+        Text d ->
+          if rooted d || eq-u64 number 0 || lt-u64 h.version 5 then Text d
+            else case numbered h h.directories 0 of
+              None -> Text d
+              Some y -> case name-text line-strings strings y of
+                Elsewhere -> Elsewhere
+                BadText e -> BadText e
+                Text top -> Text (under top d)
+
+-- | Entry `number` of a table's list: version 5 counts from 0, earlier versions from 1.
+numbered: forall a. Header -> List a -> U64 -> Option a
+numbered h xs number =
+  if ge-u64 h.version 5 then entry xs number
+    else if eq-u64 number 0 then None
+    else entry xs (wrapping-sub-u64 number 1)
+
+entry: forall a. List a -> U64 -> Option a
+entry xs i = case xs of
+  Nil -> None
+  Cons x rest -> if eq-u64 i 0 then Some x else entry rest (wrapping-sub-u64 i 1)
+
+rooted: Bytes -> Bool
+rooted b = byte-at b 0 == 47
+
+-- | A path under a directory.
+under: Bytes -> Bytes -> Bytes
+under d name =
+  if bytes/len-i64 d == 0 then name
+    else if bytes/len-i64 name == 0 then d
+    else append (append d (string/to-bytes "/")) name
+
+append: Bytes -> Bytes -> Bytes
+append a b =
+  let na = bytes/len a in
+  let nb = bytes/len b in
+  let out = bytes/new (na + nb) in
+  if na <= bytes/len out && na + nb <= bytes/len out then
+      let _ = bytes/copy-range out a 0 0 na in
+      let _ = bytes/copy-range out b na 0 nb in
+      out
+    else out
+
+-- | A row as `PATH:LINE:COLUMN`.
+describe: Part -> Part -> Header -> Row -> Text
+describe line-strings strings h r = case file-path line-strings strings h r.file of
+  Elsewhere -> Elsewhere
+  BadText e -> BadText e
+  Text path -> Text (append path (string/to-bytes (string/concat-all [":", string/from-u64 r.line, ":", string/from-u64 r.column])))

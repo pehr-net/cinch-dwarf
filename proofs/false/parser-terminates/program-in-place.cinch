@@ -1,0 +1,15 @@
+-- | False terminates: dwarf/line's `run` going on from where an instruction ended, without the test
+-- that the instruction took a byte.
+
+import data/bytes as bytes
+import data/core
+
+after: Bytes -> I64 -> I64
+after b p = if 0 <= p && p < bytes/len-i64 b then wrapping-add-i64 p (u8-to-i64 (bytes/get-u8-at b p)) else p
+
+#[decreases(n - p)]
+run: Bytes -> I64 -> I64 -> I64
+run b n p = if p < n then run b n (after b p) else p
+
+main: [IO] Int
+main = if eq-i64 (run (bytes/new 0) 0 0) 0 then 0 else 1

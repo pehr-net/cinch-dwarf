@@ -1,0 +1,120 @@
+-- | cinch-dwarf called from Rust and Python (cinch-ports' docs/callable.md): thin wrappers over
+-- dwarf/line, abbrev, unit and locate, through cinch-bindings' rust and python routes. Each
+-- section comes in as a byte string the caller lends, a pointer and its length. Finding the
+-- sections in a file is the caller's.
+--
+-- - `check-lines`: 0 when every table of `.debug_line` reads to its last row, else a code.
+-- - `check-units`: 0 when every unit of `.debug_info` reads to its last entry, else a code.
+-- - `find-line`: the source line an address came from, as `PATH:LINE:COLUMN` in the table's own
+--   bytes; empty when no row covers it, or refused with a code.
+--
+-- `address-size` is 1, 2, 4 or 8, for line tables before version 5, which do not state it. `big`
+-- is 1 for big-endian data and 0 for little-endian. An `address` past 2^63 - 1 is given as the
+-- negative number with the same 64 bits.
+--
+-- The codes: 1 data that ends early, 2 an unsigned and 3 a signed LEB128 number too large, 4 a
+-- reserved length, 5 a version not read, 6 an address size and 7 a segment size not read, 8 an
+-- unknown form, 9 a least instruction length of 0, 10 no operations in an instruction, 11 a line
+-- range of 0, 12 an opcode base of 0, 13 a file table with no path or two, 14 an address too large,
+-- 15 an abbreviation code used twice, 16 an abbreviation with no tag, 17 a children flag neither 0
+-- nor 1, 18 an attribute with no name, 19 one with no form, 20 an abbreviation code not in the
+-- table, 21 a constant missing from its abbreviation, 22 an unknown unit type, 23 a file's name that
+-- is missing or in a section not given.
+
+import data/core (Err, Ok)
+import data/machine (wrapping-i64-to-u64, wrapping-sub-i64, wrapping-u64-to-i64)
+import dwarf/abbrev (Abbreviations, abbreviations)
+import dwarf/error (AbbreviationTagZero, AddressOverflow, AttributeFormZero, AttributeNameZero, BadSignedLeb128, BadUnsignedLeb128, DuplicateAbbreviationCode, Error, InvalidAbbreviationChildren, InvalidAbbreviationCode, InvalidImplicitConst, LineRangeZero, MaximumOperationsPerInstructionZero, MinimumInstructionLengthZero, MissingFileEntryFormatPath, OpcodeBaseZero, UnexpectedEof, UnknownForm, UnknownReservedLength, UnknownUnitType, UnknownVersion, UnsupportedAddressSize, UnsupportedSegmentSize)
+import dwarf/line as line
+import dwarf/locate as locate
+import dwarf/read (Part, part-of)
+import dwarf/unit as unit
+import route/lent (lent-at, lent-bytes, lent-out)
+
+code: Error -> I64
+code e = case e of
+  UnexpectedEof _ -> 1
+  BadUnsignedLeb128 -> 2
+  BadSignedLeb128 -> 3
+  UnknownReservedLength _ -> 4
+  UnknownVersion _ -> 5
+  UnsupportedAddressSize _ -> 6
+  UnsupportedSegmentSize _ -> 7
+  UnknownForm _ -> 8
+  MinimumInstructionLengthZero -> 9
+  MaximumOperationsPerInstructionZero -> 10
+  LineRangeZero -> 11
+  OpcodeBaseZero -> 12
+  MissingFileEntryFormatPath -> 13
+  AddressOverflow -> 14
+  DuplicateAbbreviationCode _ -> 15
+  AbbreviationTagZero -> 16
+  InvalidAbbreviationChildren _ -> 17
+  AttributeNameZero -> 18
+  AttributeFormZero -> 19
+  InvalidAbbreviationCode _ -> 20
+  InvalidImplicitConst -> 21
+  UnknownUnitType _ -> 22
+
+lent-part: RawPtr U8 -> I64 -> I64 -> Part
+lent-part data len big = part-of (lent-bytes data len) (big /= 0)
+
+check-lines: RawPtr U8 -> I64 -> I64 -> I64 -> I64
+check-lines lines lines-len address-size big =
+  let s = lent-part lines lines-len big in
+  tables s s.to 0 address-size
+
+#[decreases(n - p)]
+tables: Part -> I64 -> I64 -> I64 -> I64
+tables s n p size =
+  if p < n then case line/header s p size of
+      Err e -> code e
+      Ok h ->
+        let found = rows h (h.program).to (h.program).from (line/start h) in
+        if found /= 0 then found else if p < h.after then tables s n h.after size else 0
+    else 0
+
+#[decreases(n - p)]
+rows: line/Header -> I64 -> I64 -> line/State -> I64
+rows h n p st = case line/next h st of
+  line/End -> 0
+  line/Fail e -> code e
+  line/RowAt _ after -> if p < n && p < after.at then rows h n after.at after else 0
+
+check-units: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> I64
+check-units info info-len abbrev abbrev-len big =
+  let s = lent-part info info-len big in
+  units s (lent-part abbrev abbrev-len big) s.to 0
+
+#[decreases(n - p)]
+units: Part -> Part -> I64 -> I64 -> I64
+units s shapes n p =
+  if p < n then case unit/header s p of
+      Err e -> code e
+      Ok h -> case abbreviations shapes (wrapping-u64-to-i64 h.abbreviations-at) of
+        Err e -> code e
+        Ok a ->
+          let found = entries h a (h.entries).to (h.entries).from (unit/start h) in
+          if found /= 0 then found else if p < h.after then units s shapes n h.after else 0
+    else 0
+
+#[decreases(n - p)]
+entries: unit/Header -> Abbreviations -> I64 -> I64 -> unit/State -> I64
+entries h a n p st = case unit/next h a st of
+  unit/End -> 0
+  unit/Fail e -> code e
+  unit/EntryAt _ after -> if p < n && p < after.at then entries h a n after.at after else 0
+
+find-line: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+find-line lines lines-len line-strings line-strings-len strings strings-len address address-size big out cap =
+  case locate/find-row (lent-part lines lines-len big) address-size (wrapping-i64-to-u64 address) of
+    locate/Nowhere -> 0
+    locate/Refused e -> wrapping-sub-i64 0 (code e)
+    locate/Place h r -> case locate/describe (lent-part line-strings line-strings-len big) (lent-part strings strings-len big) h r of
+      locate/Elsewhere -> -23
+      locate/BadText e -> wrapping-sub-i64 0 (code e)
+      locate/Text b -> lent-out b (lent-at out) cap
+
+foreign export ccall "dw_check_lines" check-lines: RawPtr U8 -> I64 -> I64 -> I64 -> I64
+foreign export ccall "dw_check_units" check-units: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> I64
+foreign export ccall "dw_find_line" find-line: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64

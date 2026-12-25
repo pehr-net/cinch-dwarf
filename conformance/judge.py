@@ -5,9 +5,12 @@
 builds conformance/samples with every C compiler here, in every DWARF version and format it writes,
 takes the sections out of the linked programs, and compares the two programs' whole output: on each
 sample, on the reference program's own sections, and on copies of the small samples with bytes
-changed or cut off. Exit 1 on any difference, or when too little was compared.
+changed or cut off. Then it judges this library's reading of each sample by GNU readelf and by
+llvm-dwarfdump, which share no code with gimli. Exit 1 on any difference, or when too little was
+compared.
 """
 import random
+import re
 import shutil
 import struct
 import subprocess
@@ -44,20 +47,119 @@ def ask(program, folder):
     return r.stdout if r.returncode == 0 else b'exit %d: ' % r.returncode + r.stderr[-300:]
 
 
+def said(*command):
+    """A dump tool's lines; a warning of it is a failure, since its answer is then in doubt."""
+    r = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=600)
+    if r.returncode or r.stderr.strip():
+        sys.exit(f'{command[0]} on {command[-1]}: exit {r.returncode}: {r.stderr.strip()[:300]}')
+    return r.stdout.splitlines()
+
+
+def read_by_readelf(program):
+    """Rows as (address, line, is_stmt), the line None where a sequence ends, and entries as
+    (offset, depth, tag's name or None, how many attributes)."""
+    rows, entries = [], []
+    for ln in said('readelf', '--debug-dump=decodedline', program):
+        if m := re.search(r'\s(\d+|-)\s+(0x[0-9a-f]+|0)(\[\d+\])?(\s+\d+)?(\s+x)?\s*$', ln):
+            rows.append((int(m[2], 16), None, None) if m[1] == '-' else (int(m[2], 16), int(m[1]), bool(m[5])))
+    for ln in said('readelf', '--debug-dump=info', program):
+        if m := re.match(r'\s*<([0-9a-f]+)><([0-9a-f]+)>: Abbrev Number: (\d+)(?: \((\w+)\))?', ln):
+            entries.append([int(m[2], 16), int(m[1], 16), m[4], 0])
+        elif re.match(r'\s*<[0-9a-f]+>\s+DW_AT_', ln):
+            entries[-1][3] += 1
+    return rows, [tuple(e) for e in entries]
+
+
+def read_by_llvm(tool, program):
+    """Rows as (address, line, column, file, isa, discriminator, operation, flags), and entries as
+    (offset, depth, tag's name or None)."""
+    rows, entries = [], []
+    for ln in said(tool, '--debug-line', program):
+        if m := re.match(r'0x([0-9a-f]{16})' + r'\s+(\d+)' * 6 + r'((?:\s+\w+)*)\s*$', ln):
+            rows.append((int(m[1], 16), *map(int, m.groups()[1:7]), frozenset(m[8].split())))
+    for ln in said(tool, '--debug-info', program):
+        if m := re.match(r'0x([0-9a-f]+): ( *)(DW_TAG_\w+|NULL)', ln):
+            entries.append((int(m[1], 16), len(m[2]) // 2, None if m[3] == 'NULL' else m[3]))
+    return rows, entries
+
+
+FLAG_NAMES = ('is_stmt', 'basic_block', 'end_sequence', 'prologue_end', 'epilogue_begin')
+
+
+def read_by_us(text):
+    """Our program's rows as read_by_llvm gives them; its entries as (offset, depth, tag, attributes)."""
+    rows, entries = [], []
+    for ln in text.decode().splitlines():
+        w = ln.split()
+        if ln.startswith('row '):
+            address, op, file, line, column = map(int, w[1:6])
+            flags = frozenset(n for n, on in zip(FLAG_NAMES, w[6]) if on == '1')
+            rows.append((address, line, column, file, int(w[7]), int(w[8]), op, flags))
+        elif ln.startswith('entry '):
+            entries.append([int(w[1]), int(w[2]), int(w[3]), 0])
+        elif ln.startswith(' '):
+            entries[-1][3] += 1
+    return rows, [tuple(e) for e in entries]
+
+
+def independently(programs, answers):
+    """Our answers on the samples against the two dump tools'. The tools name a tag and we number it,
+    so a name must always meet the same number. Returns the differences."""
+    llvm = next((t for t in ('llvm-dwarfdump', *(f'llvm-dwarfdump-{v}' for v in range(30, 13, -1))) if shutil.which(t)), None)
+    differ, numbers, tables, compared = [], {}, set(), [0, 0]
+    for name, program in programs.items():
+        text = answers[name]
+        rows, entries = read_by_us(text)
+        tables |= {int(ln.split()[2]) for ln in text.decode().splitlines() if ln.startswith('table ')}
+        new = any(ln.startswith(b'unit ') and b'UnknownVersion' not in ln for ln in text.splitlines())
+        theirs, tree = read_by_readelf(program)
+        plain = [(r[0], None, None) if 'end_sequence' in r[7] else (r[0], r[1], 'is_stmt' in r[7]) for r in rows]
+        asked = [('readelf', 'rows', plain, theirs)]
+        if new:
+            asked.append(('readelf', 'entries', [(e[0], e[1], e[3]) for e in entries], [(e[0], e[1], e[3]) for e in tree]))
+            tags = [(e[2], t[2]) for e, t in zip(entries, tree)]
+        else:
+            tags = []
+        if llvm:
+            theirs, tree = read_by_llvm(llvm, program)
+            asked.append((llvm, 'rows', rows, theirs))
+            if new:
+                asked.append((llvm, 'entries', [e[:2] for e in entries], [e[:2] for e in tree]))
+                tags += [(e[2], t[2]) for e, t in zip(entries, tree)]
+        for tool, what, ours, others in asked:
+            compared[what == 'entries'] += len(others)
+            if not others or ours != others:
+                pair = next(((a, b) for a, b in zip(ours, others) if a != b), (f'{len(ours)} {what}', f'{len(others)}'))
+                differ.append(f'{name}, {what}: ours {pair[0]!r}, {tool} {pair[1]!r}')
+        for number, tag in tags:
+            if numbers.setdefault(tag, number) != number:
+                differ.append(f'{name}: {tag} is tag {number} here and {numbers[tag]} elsewhere')
+    if len(set(numbers.values())) != len(numbers):
+        differ.append(f'two tag names have one number: {numbers}')
+    print(f'against readelf{" and " + llvm if llvm else ""}: {compared[0]} rows and {compared[1]} entries compared, '
+          f'tables of versions {sorted(tables)}, {len(numbers)} kinds of tag')
+    if not llvm:
+        print('llvm-dwarfdump is not on this machine: columns, files and flags have no independent judge here')
+    if not tables & {2, 3} or not tables & {5} or not compared[1]:
+        differ.append('too little compared: a table of version 2 or 3, one of version 5 and entries are needed')
+    return differ
+
+
 def main():
     testee, reference, work = sys.argv[1:]
     work = Path(work)
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    samples, skipped = {}, []
+    samples, programs, skipped = {}, {}, []
     for cc in [c for c in ('clang', 'gcc') if shutil.which(c)]:
         for flags in FLAGS:
-            program = work / 'program'
+            program = work / f'program-{len(samples)}'
             made = subprocess.run([cc, *flags.split(), '-o', program, HERE / 'samples/shapes.c'], capture_output=True)
             if made.returncode:
                 skipped.append(f'{cc} {flags}')
             else:
                 samples[f'{cc} {flags}'] = sections(program)
+                programs[f'{cc} {flags}'] = program
     if len(samples) < 8:
         sys.exit(f'{len(samples)} samples built, fewer than 8; not built: {skipped}')
     questions = [(name, s, False) for name, s in samples.items()]
@@ -77,12 +179,14 @@ def main():
             questions.append((f'{name}, damaged {i} in {part}', s, True))
     folder = work / 'sections'
     folder.mkdir()
-    differ, lines, refusals = [], 0, set()
+    differ, lines, refusals, answers = [], 0, set(), {}
     for name, s, damaged in questions:
         for part in SECTIONS.values():
             (folder / part).write_bytes(s.get(part, b''))
         ours, theirs = ask(testee, folder), ask(reference, folder)
         lines += theirs.count(b'\n')
+        if name in programs:
+            answers[name] = ours
         if damaged:
             refusals |= {w.split(b'(')[0] for ln in theirs.splitlines() for w in ln.split()[-1:] if w[:1].isupper()}
         if ours != theirs:
@@ -93,7 +197,10 @@ def main():
     print('refusals:', b', '.join(sorted(refusals)).decode())
     if skipped:
         print('not built here:', '; '.join(skipped))
-    print(f'{len(differ)} differ')
+    print(f'{len(differ)} differ from gimli')
+    wrong = independently(programs, answers)
+    print(f'{len(wrong)} differ from the dump tools')
+    differ += wrong
     for d in differ[:20]:
         print('DIFFERS', d[:400])
     if differ or len(refusals) < 8:

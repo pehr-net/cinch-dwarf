@@ -1,0 +1,43 @@
+-- | Addresses looked up in a line table written by hand (tests/line's unit: rows at 4096 and 4100,
+-- and the end of the sequence at 4104).
+
+import data/bytes as bytes
+import data/core (List, None, Some)
+import data/string (String)
+import data/string as string
+import dwarf/error (error-text)
+import dwarf/locate (BadText, Elsewhere, Nowhere, Place, Refused, Text, describe, find-row)
+import dwarf/read (part-of)
+import tests/check (Outcome, expect-text, outcome, unhex)
+import tests/line (unit)
+
+export locate-tests
+
+where-is: String -> U64 -> String
+where-is hex a =
+  let none = part-of (bytes/new 0) False in
+  case find-row (part-of (unhex hex) False) 8 a of
+    Nowhere -> "nowhere"
+    Refused e -> error-text e
+    Place h r -> case describe none none h r of
+      Elsewhere -> "elsewhere"
+      BadText e -> error-text e
+      Text b -> case string/from-bytes b of
+        None -> "not UTF-8"
+        Some s -> s
+
+locate-tests: Unit -> List Outcome
+locate-tests _ = [
+  outcome "addresses found" [
+    expect-text "the first row" (where-is unit 4096) "a/b:10:0",
+    expect-text "between two rows" (where-is unit 4099) "a/b:10:0",
+    expect-text "the second row" (where-is unit 4100) "a/b:11:0",
+    expect-text "the last byte" (where-is unit 4103) "a/b:11:0"
+  ],
+  outcome "addresses not found" [
+    expect-text "before the sequence" (where-is unit 4095) "nowhere",
+    expect-text "after the sequence" (where-is unit 4104) "nowhere",
+    expect-text "no tables" (where-is "" 4096) "nowhere",
+    expect-text "a damaged table" (where-is "f0ffffff" 4096) "UnknownReservedLength(4294967280)"
+  ]
+]

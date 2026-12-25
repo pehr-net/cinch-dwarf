@@ -8,12 +8,267 @@
   "steps",
   "dwarf",
   "tests",
+  "proofs",
   "conformance/judge.py",
   "conformance/samples",
   "conformance/reference/Cargo.toml",
   "conformance/reference/Cargo.lock",
-  "conformance/reference/src"
+  "conformance/reference/src",
+  "cinch-dwarf.cinch",
+  "conformance/routes",
+  "package.toml",
+  "LICENSE",
+  "NOTICE",
+  "docs/package-readme.md"
  ],
+ "sources": {
+  "cinch-ports": {
+   "ship": [
+    "portlib"
+   ]
+  },
+  "cinch-bindings": {
+   "ship": [
+    "project"
+   ]
+  }
+ },
+ "exports": {
+  "module": "cinch-dwarf.cinch",
+  "cases": "conformance/routes"
+ },
+ "proofs": {
+  "effects/pure-core": {
+   "claim": "no export of dwarf/error, read, line, abbrev, unit or locate has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "dwarf/error.cinch",
+    "dwarf/read.cinch",
+    "dwarf/line.cinch",
+    "dwarf/abbrev.cinch",
+    "dwarf/unit.cinch",
+    "dwarf/locate.cinch"
+   ],
+   "false": "proofs/false/effects-ambient"
+  },
+  "effects/capability-only": {
+   "claim": "no export of dwarf/error, read, line, abbrev, unit or locate does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "dwarf/error.cinch",
+    "dwarf/read.cinch",
+    "dwarf/line.cinch",
+    "dwarf/abbrev.cinch",
+    "dwarf/unit.cinch",
+    "dwarf/locate.cinch"
+   ],
+   "false": "proofs/false/effects-ambient"
+  },
+  "effects/foreign-listed": {
+   "claim": "dwarf/error, read, line, abbrev, unit and locate reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
+   "entry": "main.cinch",
+   "surface": [
+    "dwarf/error.cinch",
+    "dwarf/read.cinch",
+    "dwarf/line.cinch",
+    "dwarf/abbrev.cinch",
+    "dwarf/unit.cinch",
+    "dwarf/locate.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/effects-foreign"
+  },
+  "effects/bounded-writes": {
+   "excluded": "not stated: read from the source, the only writes are copies into buffers the library has just made (copy-of and append), but an interface does not say which Bytes a function writes into"
+  },
+  "effects/stable-input": {
+   "excluded": "not stated: a Part names a range of the caller's section and copies nothing, so a caller must leave the section unchanged as long as it holds a header, a row's state or an entry"
+  },
+  "parser/bounds": {
+   "claim": "every byte read and copied in dwarf/error, read, line, abbrev, unit and locate is in bounds, on any bytes and any positions whatever, a Part or a Header made by the caller included: each goes through read's byte-at and copy-of or locate's append, whose tests discharge the data/bytes preconditions",
+   "check": "proofs/check/library.cinch",
+   "proved": [
+    "dwarf/error.cinch",
+    "dwarf/read.cinch",
+    "dwarf/line.cinch",
+    "dwarf/abbrev.cinch",
+    "dwarf/unit.cinch",
+    "dwarf/locate.cinch"
+   ],
+   "false": "proofs/false/parser-bounds"
+  },
+  "parser/no-fault": {
+   "claim": "no trap is reachable from any input in dwarf/error, read, line, abbrev, unit and locate: every nat/from-i64 carries its 0 <= x evidence, every division its test against 0, and every sum is a total wrapping form; running out of memory or stack is outside the claim",
+   "check": "proofs/check/library.cinch",
+   "proved": [
+    "dwarf/error.cinch",
+    "dwarf/read.cinch",
+    "dwarf/line.cinch",
+    "dwarf/abbrev.cinch",
+    "dwarf/unit.cinch",
+    "dwarf/locate.cinch"
+   ],
+   "false": "proofs/false/parser-no-fault"
+  },
+  "parser/terminates": {
+   "claim": "every loop and recursion in dwarf/error, read, line, abbrev, unit and locate ends on every input, by a measure the checker proves: bytes left in the section, bytes a number may still take, columns left, or the rest of a list",
+   "check": "proofs/check/library.cinch",
+   "proved": [
+    "dwarf/error.cinch",
+    "dwarf/read.cinch",
+    "dwarf/line.cinch",
+    "dwarf/abbrev.cinch",
+    "dwarf/unit.cinch",
+    "dwarf/locate.cinch"
+   ],
+   "false": "proofs/false/parser-terminates"
+  },
+  "parser/verify-implies-safe-read": {
+   "excluded": "reading is one pass that checks as it goes: no validator's verdict is relied on by a later reader"
+  },
+  "parser/validator-matches-spec": {
+   "excluded": "tested, not proved: conformance holds every answer against gimli, and rows and entries against GNU readelf and llvm-dwarfdump"
+  },
+  "parser/round-trip": {
+   "excluded": "the library writes no DWARF"
+  },
+  "parser/non-malleable": {
+   "excluded": "not so: DWARF has many spellings of one table, and a LEB128 number may carry padding"
+  },
+  "parser/single-fetch": {
+   "excluded": "not so: a string's bytes are read to find its end and again to copy it, and Cinch's types do not stop another holder of the buffer changing it between"
+  },
+  "parser/bounded-resources": {
+   "excluded": "not proved: read from the source, a row or an entry takes at least a byte and is given one at a time, and a header keeps no more entries than it has bytes, but no check states it. Units that share one abbreviation table each read it again, so time can grow with the product of the two sizes"
+  }
+ },
+ "environment": {
+  "trusted-base": {
+   "obligation-generation": {
+    "relied_on_by": "every claim"
+   },
+   "arithmetic-checker": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault",
+     "parser/terminates"
+    ]
+   },
+   "bit-vector-checker": {
+    "not_relied_on": "no claim here cites a bit-vector law"
+   },
+   "sat-checker": {
+    "not_relied_on": "the port has no prim body of its own"
+   },
+   "core-recheck": {
+    "relied_on_by": "every claim"
+   },
+   "compiler-build": {
+    "relied_on_by": "every claim"
+   },
+   "lowering": {
+    "relied_on_by": "every claim"
+   },
+   "runtime": {
+    "relied_on_by": "every claim"
+   },
+   "declared-preconditions": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   },
+   "foreign-code": {
+    "not_relied_on": "effects/foreign-listed holds with an empty list"
+   },
+   "memory": {
+    "assumed": "memory suffices: running out is outside every claim",
+    "relied_on_by": "every claim",
+    "tested": "nothing",
+    "note": "a header keeps its lists of directories and files, and an abbreviation table every shape in it"
+   },
+   "stack": {
+    "assumed": "the stack holds one call per column of a file table, 255 at most, where the columns are counted: running out is outside the claim, and so is what the standard library uses to walk a list",
+    "relied_on_by": [
+     "parser/no-fault"
+    ],
+    "tested": "nothing past what conformance reads"
+   },
+   "platform": {
+    "assumed": "64-bit Linux",
+    "relied_on_by": "every claim",
+    "tested": "the test suite and conformance, on the test machines only"
+   }
+  },
+  "isolation": {
+   "files": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "standard-streams": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "network": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "environment-variables": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "processes": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "clock": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "randomness": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "raw-memory": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "foreign-calls": {
+    "excluded_by": [
+     "effects/foreign-listed"
+    ],
+    "not_shown": "the runtime built-ins the standard library uses, which the list leaves out"
+   },
+   "caller-buffers": {
+    "open": "read from the source, the library writes only into buffers it has just made, and no type can say so",
+    "not_shown": "that a call leaves the caller's sections as they were"
+   },
+   "input-changed-by-task": {
+    "open": "no claim here covers it. Cinch is reported to refuse handing one Bytes to two tasks (cinch-compression's trial); not tried with this port",
+    "not_shown": "that a header, a state or an entry still fits a section changed after it was read; every read is still tested against the length"
+   },
+   "input-changed-by-foreign-code": {
+    "open": "no Cinch proof can see it: a caller lending memory must keep it unchanged during the call",
+    "not_shown": "that a header, a state or an entry still fits a section changed after it was read; every read is still tested against the length"
+   },
+   "input-changed-by-another-process": {
+    "open": "a caller can lend a mapped file, and must keep it unchanged during the call",
+    "not_shown": "that a header, a state or an entry still fits a section changed after it was read; every read is still tested against the length"
+   },
+   "memory-exhaustion": {
+    "open": "the runtime stops the program",
+    "not_shown": "how much memory a call needs"
+   }
+  }
+ },
  "steps": {
   "test": {
    "help": "the test suite on the seed compiler (cinch run main.cinch); arguments added, such as --opt-level 2",
@@ -41,7 +296,7 @@
    "script": "steps/fetch.sh"
   },
   "conformance": {
-   "help": "this library and gimli on the same sections, whole and damaged; the verdict into conformance/verdict.txt",
+   "help": "this library and gimli on the same sections, and the samples also by readelf and llvm-dwarfdump; the verdict into conformance/verdict.txt",
    "sandbox": "build",
    "script": "steps/conformance.sh",
    "bring_back": [
@@ -50,13 +305,6 @@
      "to": "conformance/",
      "as": "file"
     }
-   ]
-  }
- },
- "sources": {
-  "cinch-ports": {
-   "ship": [
-    "portlib"
    ]
   }
  }

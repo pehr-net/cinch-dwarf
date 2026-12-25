@@ -1,0 +1,11 @@
+-- | False no-fault: dwarf/line's `quotient` without its test, so a header's line range of 0 reaches
+-- the division.
+
+import data/core
+import data/machine (div-u64, eq-u64)
+
+quotient: U64 -> U64 -> U64
+quotient x y = div-u64 x y
+
+main: [IO] Int
+main = if eq-u64 (quotient 8 2) 4 then 0 else 1

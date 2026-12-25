@@ -1,0 +1,11 @@
+-- | False purity: a next-unit that reads the clock, its type unchanged.
+-- The effects keys are read from clock-read/line.cinch.
+import data/bytes as bytes
+import data/core (Err, Ok)
+import dwarf/read (part-of)
+import proofs/false/effects-ambient/clock-read/line as changed
+
+main: [IO] Int
+main = case changed/next-unit (part-of (bytes/new 4) False) 0 of
+  Err _ -> 1
+  Ok _ -> 0

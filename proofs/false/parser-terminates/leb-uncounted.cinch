@@ -1,0 +1,17 @@
+-- | False terminates: dwarf/read's `uleb-from` without taking from the bytes it still allows.
+
+import data/bytes as bytes
+import data/core
+
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < bytes/len-i64 b then u8-to-i64 (bytes/get-u8-at b i) else -1
+
+#[decreases(k)]
+uleb-from: Bytes -> I64 -> Nat -> I64
+uleb-from b p k =
+  if k == 0 then -1
+    else if byte-at b p < 128 then p
+    else uleb-from b (wrapping-add-i64 p 1) k
+
+main: [IO] Int
+main = if eq-i64 (uleb-from (bytes/new 4) 0 10) 0 then 0 else 1

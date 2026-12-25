@@ -1,0 +1,26 @@
+-- | The check of cinch-dwarf's parser proof set (port.json "proofs"). Building it with Stage 3
+-- checks dwarf/read, line, abbrev, unit and locate whole: every byte access's bound, every partial
+-- operation's evidence and every loop's measure. Run, it exits 0 when empty sections hold no
+-- table, no unit and no address.
+
+import data/bytes as bytes
+import data/core (Err, Ok)
+import dwarf/abbrev (abbreviations)
+import dwarf/error
+import dwarf/line as line
+import dwarf/locate (Nowhere, find-row)
+import dwarf/read (part-of)
+import dwarf/unit as unit
+
+main: [IO] Int
+main =
+  let none = part-of (bytes/new 0) False in
+  case line/header none 0 8 of
+    Ok _ -> 1
+    Err _ -> case unit/header none 0 of
+      Ok _ -> 1
+      Err _ -> case abbreviations none 0 of
+        Err _ -> 1
+        Ok _ -> case find-row none 8 0 of
+          Nowhere -> 0
+          _ -> 1
