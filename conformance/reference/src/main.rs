@@ -1,11 +1,15 @@
 //! What gimli reads in a directory of raw sections (`line`, `abbrev`, `info`, and `str`,
 //! `line_str`, `str_offsets` and `addr`, which attributes refer to), written as testee.cinch writes it: every line table, then every unit with its entries. gimli reads units of
 //! versions 2 and 3, and counts from 0 where a unit does not say where its numbered strings (from
-//! version 5) and addresses count from; this library refuses both, so this program refuses them too.
+//! version 5) and addresses count from; this library refuses both, so this program does too, and ends each such
+//! line with OWN: the answer is not gimli's.
 
 use gimli::{AttributeValue as V, DebugAbbrev, DebugAddr, DebugAddrBase, DebugInfo, DebugLine, DebugLineOffset, DebugLineStr, DebugStr, DebugStrOffsets, DebugStrOffsetsBase, EndianSlice, Format, Reader, RunTimeEndian, UnitType};
 use std::fmt::Write as _;
 use std::io::Write as _;
+
+/// Marks a line whose refusal is this program's and not gimli's.
+const OWN: &str = " (not gimli)";
 
 type R<'a> = EndianSlice<'a, RunTimeEndian>;
 
@@ -102,8 +106,8 @@ struct Bases { strings: Option<DebugStrOffsetsBase>, addresses: Option<DebugAddr
 /// What a value refers to outside its entry, after " = ".
 fn referred(o: &Others, b: &Bases, e: gimli::Encoding, v: V<R>) -> String {
     match v {
-        V::DebugStrOffsetsIndex(_) if b.strings.is_none() && e.version == 5 => return " = MissingBase".to_string(),
-        V::DebugAddrIndex(_) if b.addresses.is_none() => return " = MissingBase".to_string(),
+        V::DebugStrOffsetsIndex(_) if b.strings.is_none() && e.version == 5 => return format!(" = MissingBase{OWN}"),
+        V::DebugAddrIndex(_) if b.addresses.is_none() => return format!(" = MissingBase{OWN}"),
         _ => {}
     }
     let (strings, addresses) = (b.strings.unwrap_or(DebugStrOffsetsBase(0)), b.addresses.unwrap_or(DebugAddrBase(0)));
@@ -130,7 +134,7 @@ fn units(section: &[u8], abbrev: &[u8], others: &Others, order: RunTimeEndian, o
     let mut units = info.units();
     let mut at = 0;
     loop {
-        if let Some(v @ 2..=3) = version(section, at, order) { let _ = writeln!(out, "unit UnknownVersion({v})"); return; }
+        if let Some(v @ 2..=3) = version(section, at, order) { let _ = writeln!(out, "unit UnknownVersion({v}){OWN}"); return; }
         let h = match units.next() {
             Ok(Some(h)) => h,
             Ok(None) => return,

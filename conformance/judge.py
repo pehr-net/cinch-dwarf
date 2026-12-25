@@ -6,7 +6,8 @@ builds conformance/samples with every C compiler here, in every DWARF version an
 takes the sections out of the linked programs, and compares the two programs' whole output: on each
 sample, on the reference program's own sections, and on copies of the small samples with bytes
 changed or cut off. Then it judges this library's reading of each sample by GNU readelf and by
-llvm-dwarfdump, which share no code with gimli. The counts go to RESULT. With `lines`
+llvm-dwarfdump, which share no code with gimli. An answer that the reference program marks as not
+gimli's is counted apart and in no judge's total. The counts go to RESULT. With `lines`
 only line tables are asked about, and RESULT is not written. Exit 1 on any difference, or when too little
 was compared.
 """
@@ -18,12 +19,15 @@ import shutil
 import struct
 import subprocess
 import sys
+from collections import Counter
+from itertools import zip_longest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SEED, DAMAGED = 20261225, 300
 SECTIONS = {'.debug_line': 'line', '.debug_abbrev': 'abbrev', '.debug_info': 'info', '.debug_str': 'str',
             '.debug_line_str': 'line_str', '.debug_str_offsets': 'str_offsets', '.debug_addr': 'addr'}
+OWN = b' (not gimli)'   # as in reference/src/main.rs
 FLAGS = [f'-gdwarf-{v} {o}{w}' for v in (2, 3, 4, 5) for o in ('-O0', '-O2') for w in ('', ' -gdwarf64')]
 
 
@@ -49,6 +53,21 @@ def sections(path):
 def ask(program, folder):
     r = subprocess.run([program, folder, 'little'], capture_output=True, timeout=600)
     return r.stdout if r.returncode == 0 else b'exit %d: ' % r.returncode + r.stderr[-300:]
+
+
+def compare(ours, theirs, own, own_wrong):
+    """The first line on which gimli and this library differ, or None. A line marked OWN is counted in
+    `own`, by its refusal, and in `own_wrong` where this library's differs."""
+    first = None
+    for a, b in zip_longest(ours.splitlines(), theirs.splitlines(), fillvalue=b'(no more)'):
+        if b.endswith(OWN):
+            b = b.removesuffix(OWN)
+            kind = b.split()[-1].decode()
+            own[kind] += 1
+            own_wrong[kind] += a != b
+        elif a != b and first is None:
+            first = a, b
+    return first
 
 
 def said(*command):
@@ -196,20 +215,19 @@ def main():
             questions.append((f'{name}, damaged {i} in {part}', s, True))
     folder = work / 'sections'
     folder.mkdir()
-    differ, lines, refusals, answers = [], 0, set(), {}
+    differ, lines, refusals, answers, own, own_wrong = [], 0, set(), {}, Counter(), Counter()
     for name, s, damaged in questions:
         for part in SECTIONS.values():
             (folder / part).write_bytes(s.get(part, b''))
         ours, theirs = ask(testee, folder), ask(reference, folder)
         if only:   # the reference says every table first, then every unit
             theirs = re.split(rb'^unit ', theirs, maxsplit=1, flags=re.M)[0]
-        lines += theirs.count(b'\n')
+        lines += sum(not ln.endswith(OWN) for ln in theirs.splitlines())
         if name in programs:
             answers[name] = ours
         if damaged:
-            refusals |= {w.split(b'(')[0] for ln in theirs.splitlines() for w in ln.split()[-1:] if w[:1].isupper()}
-        if ours != theirs:
-            pair = next(((a, b) for a, b in zip(ours.splitlines(), theirs.splitlines()) if a != b), ('one ends early', ''))
+            refusals |= {w.split(b'(')[0] for ln in theirs.splitlines() if not ln.endswith(OWN) for w in ln.split()[-1:] if w[:1].isupper()}
+        if pair := compare(ours, theirs, own, own_wrong):
             differ.append(f'{name}: ours {pair[0]!r}, gimli {pair[1]!r}')
     print(f'{len(samples)} samples, the reference program and {len(samples) * DAMAGED} damaged copies: '
           f'{lines} lines of gimli\'s compared, {len(refusals)} kinds of refusal among them')
@@ -217,6 +235,8 @@ def main():
     if skipped:
         print('not built here:', '; '.join(skipped))
     print(f'{len(differ)} differ from gimli')
+    print(f'refused by this library\'s own rule, where gimli reads on, and in no total above: {own.total()} answers, '
+          f'{own_wrong.total()} of them not refused so;', ', '.join(f'{n} {kind}' for kind, n in sorted(own.items())))
     wrong = independently(programs, answers, bool(only))
     print(f'{len(wrong)} differ from the dump tools')
     if not only:
@@ -230,8 +250,11 @@ def main():
             **count(len(told), len(questions)), 'date': datetime.datetime.now(datetime.UTC).date().isoformat(),
             'sections': {'gimli, undamaged': count(sum(n in told for n, _, d in questions if not d), len(questions) - len(samples) * DAMAGED),
                          'gimli, damaged copies': count(sum(n in told for n, _, d in questions if d), len(samples) * DAMAGED),
-                         'readelf and llvm-dwarfdump': count(len(apart) if apart or not wrong else len(programs), len(programs))}}, indent=1) + '\n')
+                         'readelf and llvm-dwarfdump': count(len(apart) if apart or not wrong else len(programs), len(programs)),
+                         'refused by this library\'s own rule, no judge asked, not in the total': count(own_wrong.total(), own.total())}}, indent=1) + '\n')
     differ += wrong
+    if own_wrong:
+        differ.append(f'refusals of our own rule not made: {dict(own_wrong)}')
     for d in differ[:20]:
         print('DIFFERS', d[:400])
     if differ or len(refusals) < 8:

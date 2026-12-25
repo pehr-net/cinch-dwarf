@@ -79,14 +79,17 @@ rows of the ports' shared list of assumptions, which port.json answers.
 
 ## Conformance
 
-Run on 2026-12-25 with no differences. There is no official DWARF test suite that
+Run on 2026-12-25 with no differences, before numbers with nothing to count from were refused. There is no official DWARF test suite that
 we know of. The step `conformance` builds one C
 file with every C compiler on the machine, in DWARF 2 to 5, 32-bit and 64-bit, at two optimisation
 levels, and asks three judges about it:
 
 - **gimli 0.34.1**: this library's whole reading of each program must equal gimli's, and so for a Rust
   program and for 300 damaged copies of each C sample, where the two must also refuse alike. This shows
-  only that the port is faithful: it would repeat gimli's mistakes.
+  only that the port is faithful: it would repeat gimli's mistakes. **Two refusals are this library's own**
+  (Differences from gimli): units of versions 2 and 3, and numbers with nothing to count from. gimli reads
+  on there, so our program around gimli gives the refusal itself and marks it. Those answers are counted
+  apart, in no judge's total. Only the tests by hand show that they are right.
 - **GNU readelf**, which shares no code with gimli: every row's address, line and statement flag, for
   tables of every version, and every entry's offset, depth, tag and number of attributes, for units of
   versions 4 and 5.
