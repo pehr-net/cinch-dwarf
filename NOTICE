@@ -1,0 +1,6 @@
+cinch-dwarf
+Copyright 2026 Pehr Anderson
+
+This library is a port of gimli 0.34.1 (https://github.com/gimli-rs/gimli, commit 0863a36ad),
+copyright the gimli developers, used under the Apache License, Version 2.0, which gimli offers beside
+the MIT License.

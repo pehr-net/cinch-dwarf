@@ -1,0 +1,485 @@
+-- | The line table, `.debug_line`: which source line each machine instruction came from.
+--
+-- `header` reads one unit's header; `start` and `next` then give its rows one at a time, so a caller
+-- holds one row however many the unit's bytes expand to. Tables of versions 2 to 5 are read:
+-- assemblers write version 2 and 3 tables beside version 4 units.
+--
+-- As in gimli, rows for code the linker removed are left out. Such code has an address that goes
+-- backwards within its sequence, or one of the two highest an address can hold.
+--
+-- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/line.rs.
+
+import data/bool as bool
+import data/core (Cons, Err, List, Nil, None, Ok, Option, Result, Some)
+import data/list as list
+import data/machine (div-u64, eq-u64, ge-u64, gt-u64, lt-u64, rem-u64, wrapping-add-i64, wrapping-add-u64, wrapping-i64-to-u64, wrapping-mul-u64, wrapping-sub-i64, wrapping-sub-u64, wrapping-u64-to-i64)
+import data/nat as nat
+import dwarf/error (AddressOverflow, Error, LineRangeZero, MaximumOperationsPerInstructionZero, MinimumInstructionLengthZero, MissingFileEntryFormatPath, OpcodeBaseZero, UnknownForm, UnknownVersion, UnsupportedSegmentSize)
+import dwarf/read (Bad, BadLength, BadPart, Format, Got, GotLength, GotPart, Part, byte-at, read-address, read-address-size, read-length, read-offset, read-sleb, read-string, read-u8, read-uint, read-uleb, read-uleb16, split)
+
+export Header (..), FileEntry (..), Name (..), Row (..), State (..), Step (..)
+export header, start, next, next-unit
+
+-- | Where a directory's or a file's name is. An index or an offset is into the section named.
+data Name
+  | Inline Part
+  | InDebugStr U64
+  | InDebugLineStr U64
+  | InSupplementaryStr U64
+  | StrOffsetsIndex U64
+  | NotText
+
+-- | `md5` is empty when the table gives none.
+data FileEntry = { name: Name, directory: U64, timestamp: U64, size: U64, md5: Option Part, source: Option Name }
+
+-- | A unit's header. `directories` and `files` are in the table's order: versions 2 to 4 number
+-- them from 1, version 5 from 0. `after` is the position in the section of the next unit.
+data Header = { version: U64, format: Format, address-size: I64, min-length: U64, max-ops: U64, default-stmt: Bool, line-base: I64, line-range: U64, opcode-base: I64, opcode-lengths: Part, directories: List Name, files: List FileEntry, program: Part, after: I64 }
+
+-- | A row, as DWARF 5 section 6.2.2 names its registers. A `line` of 0 means no line, a `column` of 0 the
+-- line's start.
+data Row = { address: U64, op-index: U64, file: U64, line: U64, column: U64, is-stmt: Bool, basic-block: Bool, end-sequence: Bool, prologue-end: Bool, epilogue-begin: Bool, isa: U64, discriminator: U64 }
+
+-- | Between two rows: the registers, the position in the program, whether the current sequence is
+-- of removed code, and whether it has given a row.
+data State = { row: Row, at: I64, removed: Bool, started: Bool }
+
+-- | One step: a row and what to go on from, the end of the program, or a refusal.
+data Step
+  | RowAt Row State
+  | End
+  | Fail Error
+
+-- Header ------------------------------------------------------------------------------
+
+-- | The header of the unit at `p`. `size` is the address size of the unit's `.debug_info`, which
+-- version 5 states again here and earlier versions do not.
+header: Part -> I64 -> I64 -> Result Error Header
+header s p size = case read-length s p of
+  BadLength e -> Err e
+  GotLength n f q -> case split s q n of
+    BadPart e -> Err e
+    GotPart u end -> case read-uint u q 2 of
+      Bad e -> Err e
+      Got v r ->
+        if lt-u64 v 2 || gt-u64 v 5 then Err (UnknownVersion v)
+          else if eq-u64 v 5 then case read-address-size u r of
+            Bad e -> Err e
+            Got a t -> case read-u8 u t of
+              Bad e -> Err e
+              Got g w -> if eq-u64 g 0 then sized u w v f (wrapping-u64-to-i64 a) end else Err (UnsupportedSegmentSize g)
+          else sized u r v f size end
+
+-- | From the header's own length, which says where the program starts.
+sized: Part -> I64 -> U64 -> Format -> I64 -> I64 -> Result Error Header
+sized u p v f size end = case read-offset u p f of
+  Bad e -> Err e
+  Got n q -> case split u q n of
+    BadPart e -> Err e
+    GotPart h from ->
+      let program = Part { buf = u.buf, from = from, to = u.to, big = u.big } in
+      case read-u8 h q of
+        Bad e -> Err e
+        Got m r -> if eq-u64 m 0 then Err MinimumInstructionLengthZero
+          else if ge-u64 v 4 then case read-u8 h r of
+            Bad e -> Err e
+            Got o t -> if eq-u64 o 0 then Err MaximumOperationsPerInstructionZero else encoded h t v f size end program m o
+          else encoded h r v f size end program m 1
+
+encoded: Part -> I64 -> U64 -> Format -> I64 -> I64 -> Part -> U64 -> U64 -> Result Error Header
+encoded h p v f size end program m o = case read-u8 h p of
+  Bad e -> Err e
+  Got stmt q -> case read-u8 h q of
+    Bad e -> Err e
+    Got base r -> case read-u8 h r of
+      Bad e -> Err e
+      Got range t ->
+        if eq-u64 range 0 then Err LineRangeZero
+          else case read-u8 h t of
+            Bad e -> Err e
+            Got ob w -> if eq-u64 ob 0 then Err OpcodeBaseZero
+              else case split h w (wrapping-sub-u64 ob 1) of
+                BadPart e -> Err e
+                GotPart lengths x -> case tables h x v f of
+                  Err e -> Err e
+                  Ok (dirs, files) -> Ok (Header {
+                    version = v, format = f, address-size = size, min-length = m, max-ops = o,
+                    default-stmt = if eq-u64 stmt 0 then False else True, line-base = signed-byte base,
+                    line-range = range, opcode-base = wrapping-u64-to-i64 ob, opcode-lengths = lengths,
+                    directories = dirs, files = files, program = program, after = end })
+
+signed-byte: U64 -> I64
+signed-byte x = let i = wrapping-u64-to-i64 x in if i < 128 then i else wrapping-sub-i64 i 256
+
+-- | The directories and the files.
+tables: Part -> I64 -> U64 -> Format -> Result Error (List Name, List FileEntry)
+tables h p v f =
+  if ge-u64 v 5 then case entries h p f of
+      Err e -> Err e
+      Ok (ds, q) -> case entries h q f of
+        Err e -> Err e
+        Ok (fs, _) -> Ok (list/map (\d -> d.name) ds, fs)
+    else case old-directories h h.to p [] of
+      Err e -> Err e
+      Ok (ds, q) -> case old-files h h.to q [] of
+        Err e -> Err e
+        Ok fs -> Ok (ds, fs)
+
+-- | Versions 2 to 4: strings up to an empty one.
+#[decreases(n - p)]
+old-directories: Part -> I64 -> I64 -> List Name -> Result Error (List Name, I64)
+old-directories h n p acc = case read-string h p of
+  BadPart e -> Err e
+  GotPart s q -> if s.to <= s.from then Ok (list/reverse acc, q)
+    else if p < n && p < q then old-directories h n q (Inline s : acc)
+    else Ok (list/reverse acc, q)
+
+#[decreases(n - p)]
+old-files: Part -> I64 -> I64 -> List FileEntry -> Result Error (List FileEntry)
+old-files h n p acc = case read-string h p of
+  BadPart e -> Err e
+  GotPart s q -> if s.to <= s.from then Ok (list/reverse acc)
+    else case old-file h q s of
+      Err e -> Err e
+      Ok (entry, r) -> if p < n && p < r then old-files h n r (entry : acc) else Ok (list/reverse acc)
+
+old-file: Part -> I64 -> Part -> Result Error (FileEntry, I64)
+old-file h p s = case read-uleb h p of
+  Bad e -> Err e
+  Got d q -> case read-uleb h q of
+    Bad e -> Err e
+    Got t r -> case read-uleb h r of
+      Bad e -> Err e
+      Got n w -> Ok (FileEntry { name = Inline s, directory = d, timestamp = t, size = n, md5 = None, source = None }, w)
+
+-- Version 5's tables --------------------------------------------------------------------
+
+-- | What one column of a table holds, and in which form.
+data Column = { content: U64, form: U64 }
+
+-- | A value in a table: only what a column can use is told apart.
+data Value
+  | Text Name
+  | Number U64
+  | Block Part
+  | Unused
+
+data GotValue
+  | GotValue Value I64
+  | BadValue Error
+
+-- | A table: its columns, how many entries it has, and the entries.
+entries: Part -> I64 -> Format -> Result Error (List FileEntry, I64)
+entries h p f = case read-u8 h p of
+  Bad e -> Err e
+  Got k q -> case columns h (count-of k) q [] of
+    Err e -> Err e
+    Ok (cs, r) -> if paths cs /= 1 then Err MissingFileEntryFormatPath
+      else case read-uleb h r of
+        Bad e -> Err e
+        Got n w -> rows h h.to w f cs n []
+
+-- | A byte's value as a count.
+count-of: U64 -> Nat
+count-of x = let i = wrapping-u64-to-i64 x in if 0 <= i then nat/from-i64 i else 0
+
+-- | The next `k` columns. A content code beyond 16 bits is read as 65535, which names nothing.
+#[decreases(k)]
+columns: Part -> Nat -> I64 -> List Column -> Result Error (List Column, I64)
+columns h k p acc =
+  if k == 0 then Ok (list/reverse acc, p)
+    else case read-uleb h p of
+      Bad e -> Err e
+      Got c q -> case read-uleb16 h q of
+        Bad e -> Err e
+        Got form r -> columns h (k - 1) r (Column { content = if gt-u64 c 65535 then 65535 else c, form = form } : acc)
+
+-- | How many of the columns hold the path.
+paths: List Column -> I64
+paths cs = case cs of
+  Nil -> 0
+  Cons c rest -> if eq-u64 c.content 1 then wrapping-add-i64 1 (paths rest) else paths rest
+
+-- | The next `count` entries. Every form takes at least a byte, so a count larger than the header
+-- could hold ends in a refusal, not in a long loop.
+#[decreases(n - p)]
+rows: Part -> I64 -> I64 -> Format -> List Column -> U64 -> List FileEntry -> Result Error (List FileEntry, I64)
+rows h n p f cs count acc =
+  if eq-u64 count 0 then Ok (list/reverse acc, p)
+    else case fill h p f cs no-entry of
+      Err e -> Err e
+      Ok (x, q) -> if p < n && p < q then rows h n q f cs (wrapping-sub-u64 count 1) (x : acc) else Ok (list/reverse acc, p)
+
+no-entry: FileEntry
+no-entry = FileEntry { name = NotText, directory = 0, timestamp = 0, size = 0, md5 = None, source = None }
+
+-- | One entry, a value for each column. A value of a kind its column cannot hold is passed over.
+fill: Part -> I64 -> Format -> List Column -> FileEntry -> Result Error (FileEntry, I64)
+fill h p f cs x = case cs of
+  Nil -> Ok (x, p)
+  Cons c rest -> case value h p f c.form of
+    BadValue e -> Err e
+    GotValue v q -> fill h q f rest (with-column x c.content v)
+
+with-column: FileEntry -> U64 -> Value -> FileEntry
+with-column x content v = case v of
+  Text s -> if eq-u64 content 1 then FileEntry { ..x, name = s }
+    else if eq-u64 content 8193 then FileEntry { ..x, source = Some s }
+    else x
+  Number k -> if eq-u64 content 2 then FileEntry { ..x, directory = k }
+    else if eq-u64 content 3 then FileEntry { ..x, timestamp = k }
+    else if eq-u64 content 4 then FileEntry { ..x, size = k }
+    else if eq-u64 content 8193 then FileEntry { ..x, source = Some NotText }
+    else x
+  Block b -> if eq-u64 content 5 && b.to == wrapping-add-i64 b.from 16 then FileEntry { ..x, md5 = Some b }
+    else if eq-u64 content 8193 then FileEntry { ..x, source = Some NotText }
+    else x
+  Unused -> if eq-u64 content 8193 then FileEntry { ..x, source = Some NotText } else x
+
+-- | A value of the given form (DWARF 5, table 7.6), of those a line table may use.
+value: Part -> I64 -> Format -> U64 -> GotValue
+value h p f form =
+  let k = wrapping-u64-to-i64 form in
+  if k == 31 then named (read-offset h p f) InDebugLineStr
+    else if k == 8 then case read-string h p of
+      BadPart e -> BadValue e
+      GotPart s q -> GotValue (Text (Inline s)) q
+    else if k == 14 then named (read-offset h p f) InDebugStr
+    else if k == 29 || k == 7969 then named (read-offset h p f) InSupplementaryStr
+    else if k == 26 || k == 7938 then named (read-uleb h p) StrOffsetsIndex
+    else if 37 <= k && k <= 40 then named (read-uint h p (count-of (wrapping-i64-to-u64 (wrapping-sub-i64 k 36)))) StrOffsetsIndex
+    else if k == 11 then number (read-uint h p 1)
+    else if k == 5 then number (read-uint h p 2)
+    else if k == 6 then number (read-uint h p 4)
+    else if k == 7 then number (read-uint h p 8)
+    else if k == 15 then number (read-uleb h p)
+    else if k == 13 then signed-number (read-sleb h p)
+    else if k == 30 then block h p 16
+    else if k == 10 then counted h (read-uint h p 1)
+    else if k == 3 then counted h (read-uint h p 2)
+    else if k == 4 then counted h (read-uint h p 4)
+    else if k == 9 then counted h (read-uleb h p)
+    else if k == 12 then unused (read-u8 h p)
+    else if k == 23 then unused (read-offset h p f)
+    else BadValue (UnknownForm form)
+
+named: Got -> (U64 -> Name) -> GotValue
+named g make = case g of
+  Bad e -> BadValue e
+  Got x q -> GotValue (Text (make x)) q
+
+number: Got -> GotValue
+number g = case g of
+  Bad e -> BadValue e
+  Got x q -> GotValue (Number x) q
+
+-- | A signed value counts as a number when it is not negative.
+signed-number: Got -> GotValue
+signed-number g = case g of
+  Bad e -> BadValue e
+  Got x q -> GotValue (if wrapping-u64-to-i64 x < 0 then Unused else Number x) q
+
+unused: Got -> GotValue
+unused g = case g of
+  Bad e -> BadValue e
+  Got _ q -> GotValue Unused q
+
+block: Part -> I64 -> U64 -> GotValue
+block h p n = case split h p n of
+  BadPart e -> BadValue e
+  GotPart b q -> GotValue (Block b) q
+
+counted: Part -> Got -> GotValue
+counted h g = case g of
+  Bad e -> BadValue e
+  Got n q -> block h q n
+
+-- The program ---------------------------------------------------------------------------
+
+-- | The registers at the start of a sequence.
+first-row: Header -> Row
+first-row h = Row { address = 0, op-index = 0, file = 1, line = 1, column = 0, is-stmt = h.default-stmt, basic-block = False, end-sequence = False, prologue-end = False, epilogue-begin = False, isa = 0, discriminator = 0 }
+
+-- | Before the first row.
+start: Header -> State
+start h = State { row = first-row h, at = (h.program).from, removed = False, started = False }
+
+-- | The registers after a row: a new sequence's when that row ended one.
+after-row: Header -> Row -> Row
+after-row h r =
+  if r.end-sequence then first-row h
+    else Row { ..r, discriminator = 0, basic-block = False, prologue-end = False, epilogue-begin = False }
+
+-- | The next row of the program, `st` being `start`'s state or the one that came with the row before.
+next: Header -> State -> Step
+next h st = run h (h.program).to st.at st.row st.removed st.started
+
+-- | What one instruction does.
+data Effect
+  | Set Row Bool I64
+  | Give Row I64
+  | Wrong Error
+
+-- | Instructions from `p` until one gives a row.
+#[decreases(n - p)]
+run: Header -> I64 -> I64 -> Row -> Bool -> Bool -> Step
+run h n p r removed started =
+  if p < n then case instruction h p r removed of
+      Wrong e -> Fail e
+      Set r2 removed2 q -> if p < q then run h n q r2 removed2 started else End
+      Give r2 q ->
+        if bool/not removed then RowAt r2 (State { row = after-row h r2, at = q, removed = False, started = bool/not r2.end-sequence })
+          else if r2.end-sequence && started then case add-address h r2.address h.min-length of
+            None -> Fail AddressOverflow
+            Some a -> RowAt (Row { ..r2, address = a, op-index = 0 }) (State { row = first-row h, at = q, removed = False, started = False })
+          else if p < q then run h n q (after-row h r2) (bool/not r2.end-sequence) started
+          else End
+    else End
+
+-- | The instruction at `p` (DWARF 5, section 6.2.5): what it does, and the position after it.
+instruction: Header -> I64 -> Row -> Bool -> Effect
+instruction h p r removed = case read-u8 h.program p of
+  Bad e -> Wrong e
+  Got x q ->
+    let op = wrapping-u64-to-i64 x in
+    if op >= h.opcode-base then special h q r removed (wrapping-i64-to-u64 (wrapping-sub-i64 op h.opcode-base))
+      else if op == 0 then extended h q r removed
+      else if op == 1 then Give r q
+      else if op == 2 then case read-uleb h.program q of
+        Bad e -> Wrong e
+        Got n w -> moved (advance h r removed n) removed w
+      else if op == 3 then case read-sleb h.program q of
+        Bad e -> Wrong e
+        Got n w -> Set (Row { ..r, line = add-line r.line (wrapping-u64-to-i64 n) }) removed w
+      else if op == 4 then case read-uleb h.program q of
+        Bad e -> Wrong e
+        Got n w -> Set (Row { ..r, file = n }) removed w
+      else if op == 5 then case read-uleb h.program q of
+        Bad e -> Wrong e
+        Got n w -> Set (Row { ..r, column = n }) removed w
+      else if op == 6 then Set (Row { ..r, is-stmt = bool/not r.is-stmt }) removed q
+      else if op == 7 then Set (Row { ..r, basic-block = True }) removed q
+      else if op == 8 then moved (advance h r removed (quotient (wrapping-i64-to-u64 (wrapping-sub-i64 255 h.opcode-base)) h.line-range)) removed q
+      else if op == 9 then case read-uint h.program q 2 of
+        Bad e -> Wrong e
+        Got n w -> if removed then Set r removed w
+          else case add-address h r.address n of
+            None -> Wrong AddressOverflow
+            Some a -> Set (Row { ..r, address = a, op-index = 0 }) removed w
+      else if op == 10 then Set (Row { ..r, prologue-end = True }) removed q
+      else if op == 11 then Set (Row { ..r, epilogue-begin = True }) removed q
+      else if op == 12 then case read-uleb h.program q of
+        Bad e -> Wrong e
+        Got n w -> Set (Row { ..r, isa = n }) removed w
+      else unknown h q r removed (byte-at (h.opcode-lengths).buf (wrapping-add-i64 (h.opcode-lengths).from (wrapping-sub-i64 op 1)))
+
+-- | A row moved to a new address, or the refusal of an address too large.
+moved: Option Row -> Bool -> I64 -> Effect
+moved r removed q = case r of
+  None -> Wrong AddressOverflow
+  Some x -> Set x removed q
+
+-- | An opcode this module does not know: the header says how many LEB128 numbers follow it.
+unknown: Header -> I64 -> Row -> Bool -> I64 -> Effect
+unknown h p r removed count = case skip-numbers h.program (if 0 <= count then nat/from-i64 count else 0) p of
+  Bad e -> Wrong e
+  Got _ q -> Set r removed q
+
+#[decreases(k)]
+skip-numbers: Part -> Nat -> I64 -> Got
+skip-numbers s k p =
+  if k == 0 then Got 0 p
+    else case read-uleb s p of
+      Bad e -> Bad e
+      Got _ q -> skip-numbers s (k - 1) q
+
+-- | A special opcode, `x` above the first: it moves the address and the line, and gives a row.
+special: Header -> I64 -> Row -> Bool -> U64 -> Effect
+special h q r removed x =
+  let line = add-line r.line (wrapping-add-i64 h.line-base (wrapping-u64-to-i64 (remainder x h.line-range))) in
+  case advance h (Row { ..r, line = line }) removed (quotient x h.line-range) of
+    None -> Wrong AddressOverflow
+    Some w -> Give w q
+
+-- | An extended opcode: a length, and an instruction of that many bytes. One not known is passed over.
+extended: Header -> I64 -> Row -> Bool -> Effect
+extended h p r removed = case read-uleb h.program p of
+  Bad e -> Wrong e
+  Got n q -> case split h.program q n of
+    BadPart e -> Wrong e
+    GotPart s end -> case read-u8 s q of
+      Bad e -> Wrong e
+      Got x w ->
+        if eq-u64 x 1 then Give (Row { ..r, end-sequence = True }) end
+          else if eq-u64 x 2 then case read-address s w h.address-size of
+            Bad e -> Wrong e
+            Got a _ -> if lt-u64 a r.address || ge-u64 a (first-reserved h.address-size) then Set r True end
+              else Set (Row { ..r, address = a, op-index = 0 }) False end
+          else if eq-u64 x 3 && lt-u64 h.version 5 then case defined-file s w of
+            Err e -> Wrong e
+            Ok _ -> Set r removed end
+          else if eq-u64 x 4 then case read-uleb s w of
+            Bad e -> Wrong e
+            Got d _ -> Set (Row { ..r, discriminator = d }) removed end
+          else Set r removed end
+
+-- | The file an instruction defines. No compiler we know of writes one: it is read, so that a
+-- damaged one is refused, and not added to the header's files.
+defined-file: Part -> I64 -> Result Error (FileEntry, I64)
+defined-file s p = case read-string s p of
+  BadPart e -> Err e
+  GotPart name q -> old-file s q name
+
+-- Registers -------------------------------------------------------------------------------
+
+-- | The largest address of a size.
+last-address: I64 -> U64
+last-address size =
+  if size == 1 then 255 else if size == 2 then 65535 else if size == 4 then 4294967295 else 18446744073709551615
+
+-- | The first of the two addresses that mark removed code.
+first-reserved: I64 -> U64
+first-reserved size = wrapping-sub-u64 (last-address size) 1
+
+-- | `a + n`, if an address can hold it.
+add-address: Header -> U64 -> U64 -> Option U64
+add-address h a n =
+  let s = wrapping-add-u64 a n in
+  if lt-u64 s a || gt-u64 s (last-address h.address-size) then None else Some s
+
+-- | `line + d`, kept between 0 and the largest U64.
+add-line: U64 -> I64 -> U64
+add-line line d =
+  let s = wrapping-add-u64 line (wrapping-i64-to-u64 d) in
+  if 0 <= d then (if lt-u64 s line then 18446744073709551615 else s) else if gt-u64 s line then 0 else s
+
+quotient: U64 -> U64 -> U64
+quotient x y = if y /= 0 then div-u64 x y else 0
+
+remainder: U64 -> U64 -> U64
+remainder x y = if y /= 0 then rem-u64 x y else 0
+
+-- | The registers after `n` operations; none when the address no longer fits.
+advance: Header -> Row -> Bool -> U64 -> Option Row
+advance h r removed n =
+  if removed then Some r
+    else if eq-u64 h.max-ops 1 then stepped h r n 0
+    else
+      let ops = wrapping-add-u64 r.op-index n in
+      if lt-u64 ops n then None else stepped h r (quotient ops h.max-ops) (remainder ops h.max-ops)
+
+-- | The registers `n` instructions of the least length further on.
+stepped: Header -> Row -> U64 -> U64 -> Option Row
+stepped h r n index =
+  if gt-u64 n (quotient 18446744073709551615 h.min-length) then None
+    else case add-address h r.address (wrapping-mul-u64 n h.min-length) of
+      None -> None
+      Some a -> Some (Row { ..r, address = a, op-index = index })
+
+-- | The position of the unit after the one at `p`, though its header cannot be read.
+next-unit: Part -> I64 -> Result Error I64
+next-unit s p = case read-length s p of
+  BadLength e -> Err e
+  GotLength n _ q -> case split s q n of
+    BadPart e -> Err e
+    GotPart _ end -> Ok end

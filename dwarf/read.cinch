@@ -1,0 +1,221 @@
+-- | The values DWARF sections are made of: integers of 1 to 8 bytes in either byte order, LEB128
+-- numbers, strings that end in a zero byte, and the lengths and offsets whose width depends on
+-- whether the data is 32-bit or 64-bit DWARF.
+--
+-- A `Part` is a range of a section. A reader takes a part and a position in it, and answers with the
+-- value and the position after it. Every load goes through `byte-at`, which tests its position, so
+-- no reader leaves the section, whatever part it is given.
+--
+-- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/reader.rs, src/leb128.rs.
+
+import data/bytes as bytes
+import data/machine (bit-and-i64, bit-or-u64, eq-u64, gt-u64, lt-u64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u64, wrapping-shl-u64, wrapping-sub-i64, wrapping-u64-to-i64)
+import data/nat as nat
+import dwarf/error (BadSignedLeb128, BadUnsignedLeb128, Error, UnexpectedEof, UnknownReservedLength, UnsupportedAddressSize)
+
+export Part (..), Format (..), Got (..), GotPart (..), GotLength (..)
+export part-of, byte-at, copy-of, read-u8, read-uint, read-uleb, read-uleb16, read-sleb
+export read-offset, read-length, read-address, read-address-size, split, read-string
+
+-- | The bytes from `from` up to `to` of a section, and its byte order.
+data Part = { buf: Bytes, from: I64, to: I64, big: Bool }
+
+-- | 32-bit or 64-bit DWARF: how wide an offset is, which the address size does not decide.
+data Format
+  | Dwarf32
+  | Dwarf64
+
+-- | A number and the position after it. A signed number is given by its 64 bits.
+data Got
+  | Got U64 I64
+  | Bad Error
+
+data GotPart
+  | GotPart Part I64
+  | BadPart Error
+
+data GotLength
+  | GotLength U64 Format I64
+  | BadLength Error
+
+-- | A whole section.
+part-of: Bytes -> Bool -> Part
+part-of b order = Part { buf = b, from = 0, to = bytes/len-i64 b, big = order }
+
+nat-of: I64 -> Nat
+nat-of x = if 0 <= x then nat/from-i64 x else 0
+
+-- | The byte at `i`, or -1 outside `b`.
+#[inline(always)]
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < bytes/len-i64 b then u8-to-i64 (bytes/get-u8-at b i) else -1
+
+-- | A copy of a part's bytes; none when it is not a range of its section.
+copy-of: Part -> Bytes
+copy-of s =
+  let lo = s.from in
+  let hi = s.to in
+  let b = s.buf in
+  if 0 <= lo && lo <= hi then
+      let at = nat/from-i64 lo in
+      let size = nat-of (wrapping-sub-i64 hi lo) in
+      if at + size <= bytes/len b then
+          let out = bytes/new size in
+          let _ = bytes/copy-range out b 0 at size in
+          out
+        else bytes/new 0
+    else bytes/new 0
+
+-- Fixed widths -------------------------------------------------------------------
+
+read-u8: Part -> I64 -> Got
+read-u8 s p =
+  if p < s.to then
+      let c = byte-at s.buf p in
+      if c < 0 then Bad (UnexpectedEof p) else Got (wrapping-i64-to-u64 c) (wrapping-add-i64 p 1)
+    else Bad (UnexpectedEof p)
+
+-- | An unsigned integer of `n` bytes, 1 to 8, in the section's byte order.
+read-uint: Part -> I64 -> Nat -> Got
+read-uint s p n = if s.big then big-end s p p n 0 else little-end s p p n 0 0
+
+-- | The `n` bytes from `p`, the most significant first; `v` is made of the ones before them.
+#[decreases(n)]
+big-end: Part -> I64 -> I64 -> Nat -> U64 -> Got
+big-end s start p n v =
+  if n == 0 then Got v p
+    else if p < s.to then
+      let c = byte-at s.buf p in
+      if c < 0 then Bad (UnexpectedEof start)
+        else big-end s start (wrapping-add-i64 p 1) (n - 1) (bit-or-u64 (wrapping-shl-u64 v 8) (wrapping-i64-to-u64 c))
+    else Bad (UnexpectedEof start)
+
+-- | The same with the least significant first; `shift` is where the next byte goes.
+#[decreases(n)]
+little-end: Part -> I64 -> I64 -> Nat -> I64 -> U64 -> Got
+little-end s start p n shift v =
+  if n == 0 then Got v p
+    else if p < s.to then
+      let c = byte-at s.buf p in
+      if c < 0 then Bad (UnexpectedEof start)
+        else little-end s start (wrapping-add-i64 p 1) (n - 1) (wrapping-add-i64 shift 8) (bit-or-u64 v (shifted c shift))
+    else Bad (UnexpectedEof start)
+
+shifted: I64 -> I64 -> U64
+shifted c shift = wrapping-shl-u64 (wrapping-i64-to-u64 c) (wrapping-i64-to-u32 shift)
+
+-- LEB128 --------------------------------------------------------------------------
+
+-- | An unsigned LEB128 number: at most ten bytes, the tenth at most 1, so that it fits 64 bits.
+read-uleb: Part -> I64 -> Got
+read-uleb s p = uleb-from s p 0 0 10
+
+-- | `k` is how many bytes are still allowed.
+#[decreases(k)]
+uleb-from: Part -> I64 -> I64 -> U64 -> Nat -> Got
+uleb-from s p shift v k =
+  if k == 0 then Bad BadUnsignedLeb128
+    else if p < s.to then
+      let c = byte-at s.buf p in
+      if c < 0 then Bad (UnexpectedEof p)
+        else if shift == 63 && c > 1 then Bad BadUnsignedLeb128
+        else
+          let w = bit-or-u64 v (shifted (bit-and-i64 c 127) shift) in
+          if c < 128 then Got w (wrapping-add-i64 p 1)
+            else uleb-from s (wrapping-add-i64 p 1) (wrapping-add-i64 shift 7) w (k - 1)
+    else Bad (UnexpectedEof p)
+
+-- | An unsigned LEB128 number that must fit 16 bits, in at most three bytes: attribute names,
+-- tags and forms.
+read-uleb16: Part -> I64 -> Got
+read-uleb16 s p = uleb16-from s p 0 0 3
+
+#[decreases(k)]
+uleb16-from: Part -> I64 -> I64 -> U64 -> Nat -> Got
+uleb16-from s p shift v k =
+  if k == 0 then Bad BadUnsignedLeb128
+    else if p < s.to then
+      let c = byte-at s.buf p in
+      if c < 0 then Bad (UnexpectedEof p)
+        else if shift == 14 && c > 3 then Bad BadUnsignedLeb128
+        else
+          let w = bit-or-u64 v (shifted (bit-and-i64 c 127) shift) in
+          if c < 128 then Got w (wrapping-add-i64 p 1)
+            else uleb16-from s (wrapping-add-i64 p 1) (wrapping-add-i64 shift 7) w (k - 1)
+    else Bad (UnexpectedEof p)
+
+-- | A signed LEB128 number: at most ten bytes, the tenth 0 or 127, its sign repeated.
+read-sleb: Part -> I64 -> Got
+read-sleb s p = sleb-from s p 0 0 10
+
+#[decreases(k)]
+sleb-from: Part -> I64 -> I64 -> U64 -> Nat -> Got
+sleb-from s p shift v k =
+  if k == 0 then Bad BadSignedLeb128
+    else if p < s.to then
+      let c = byte-at s.buf p in
+      if c < 0 then Bad (UnexpectedEof p)
+        else if shift == 63 && c /= 0 && c /= 127 then Bad BadSignedLeb128
+        else
+          let w = bit-or-u64 v (shifted (bit-and-i64 c 127) shift) in
+          let next = wrapping-add-i64 shift 7 in
+          if c >= 128 then sleb-from s (wrapping-add-i64 p 1) next w (k - 1)
+            else if next < 64 && c >= 64 then Got (bit-or-u64 w (shifted (-1) next)) (wrapping-add-i64 p 1)
+            else Got w (wrapping-add-i64 p 1)
+    else Bad (UnexpectedEof p)
+
+-- Widths the data chooses ------------------------------------------------------------
+
+read-offset: Part -> I64 -> Format -> Got
+read-offset s p f = case f of
+  Dwarf32 -> read-uint s p 4
+  Dwarf64 -> read-uint s p 8
+
+-- | The length in front of a unit, and by its first four bytes the unit's format.
+read-length: Part -> I64 -> GotLength
+read-length s p = case read-uint s p 4 of
+  Bad e -> BadLength e
+  Got v q -> if lt-u64 v 4294967280 then GotLength v Dwarf32 q
+    else if eq-u64 v 4294967295 then case read-uint s q 8 of
+      Bad e -> BadLength e
+      Got w r -> GotLength w Dwarf64 r
+    else BadLength (UnknownReservedLength v)
+
+read-address: Part -> I64 -> I64 -> Got
+read-address s p size =
+  if size == 8 then read-uint s p 8
+    else if size == 4 then read-uint s p 4
+    else if size == 2 then read-uint s p 2
+    else if size == 1 then read-uint s p 1
+    else Bad (UnsupportedAddressSize (wrapping-i64-to-u64 size))
+
+read-address-size: Part -> I64 -> Got
+read-address-size s p = case read-u8 s p of
+  Bad e -> Bad e
+  Got v q -> if eq-u64 v 1 || eq-u64 v 2 || eq-u64 v 4 || eq-u64 v 8 then Got v q else Bad (UnsupportedAddressSize v)
+
+-- Ranges -------------------------------------------------------------------------------
+
+-- | The next `n` bytes as a part of their own, and the position after them.
+split: Part -> I64 -> U64 -> GotPart
+split s p n =
+  if p <= s.to then
+      let left = wrapping-sub-i64 s.to p in
+      if gt-u64 n (wrapping-i64-to-u64 left) then BadPart (UnexpectedEof p)
+        else
+          let q = wrapping-add-i64 p (wrapping-u64-to-i64 n) in
+          GotPart (Part { buf = s.buf, from = p, to = q, big = s.big }) q
+    else BadPart (UnexpectedEof p)
+
+-- | The bytes before the next zero byte, and the position after that byte.
+read-string: Part -> I64 -> GotPart
+read-string s p =
+  let q = zero-from s.buf s.to p in
+  if q < s.to then GotPart (Part { buf = s.buf, from = p, to = q, big = s.big }) (wrapping-add-i64 q 1)
+    else BadPart (UnexpectedEof p)
+
+-- | The first position from `p` that holds a zero byte, or `n`.
+#[decreases(n - p)]
+zero-from: Bytes -> I64 -> I64 -> I64
+zero-from b n p =
+  if p < n then (if byte-at b p <= 0 then (if byte-at b p < 0 then n else p) else zero-from b n (wrapping-add-i64 p 1)) else n

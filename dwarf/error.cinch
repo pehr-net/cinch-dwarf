@@ -1,0 +1,47 @@
+-- | Why DWARF data was refused. The variants are gimli's (`Error`), so that the two can be compared
+-- refusal by refusal; a number carried is the value found, except in `UnexpectedEof`, which
+-- carries the position in the section where the read that ran out began.
+--
+-- Upstream (upstream.json): gimli 0.34.1 at 0863a36ad, src/read/mod.rs.
+
+import data/string (String)
+import data/string as string
+
+export Error (..), error-text
+
+data Error
+  | UnexpectedEof I64
+  | BadUnsignedLeb128
+  | BadSignedLeb128
+  | UnknownReservedLength U64
+  | UnknownVersion U64
+  | UnsupportedAddressSize U64
+  | UnsupportedSegmentSize U64
+  | UnknownForm U64
+  | MinimumInstructionLengthZero
+  | MaximumOperationsPerInstructionZero
+  | LineRangeZero
+  | OpcodeBaseZero
+  | MissingFileEntryFormatPath
+  | AddressOverflow
+
+with-number: String -> U64 -> String
+with-number name x = string/concat-all [name, "(", string/from-u64 x, ")"]
+
+-- | The variant's name, and the number it carries when gimli's carries one too.
+error-text: Error -> String
+error-text e = case e of
+  UnexpectedEof _ -> "UnexpectedEof"
+  BadUnsignedLeb128 -> "BadUnsignedLeb128"
+  BadSignedLeb128 -> "BadSignedLeb128"
+  UnknownReservedLength x -> with-number "UnknownReservedLength" x
+  UnknownVersion x -> with-number "UnknownVersion" x
+  UnsupportedAddressSize x -> with-number "UnsupportedAddressSize" x
+  UnsupportedSegmentSize x -> with-number "UnsupportedSegmentSize" x
+  UnknownForm x -> with-number "UnknownForm" x
+  MinimumInstructionLengthZero -> "MinimumInstructionLengthZero"
+  MaximumOperationsPerInstructionZero -> "MaximumOperationsPerInstructionZero"
+  LineRangeZero -> "LineRangeZero"
+  OpcodeBaseZero -> "OpcodeBaseZero"
+  MissingFileEntryFormatPath -> "MissingFileEntryFormatPath"
+  AddressOverflow -> "AddressOverflow"
