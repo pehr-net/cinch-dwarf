@@ -3,6 +3,16 @@
 Which source line a program's address came from, read from its DWARF debugging data by a library
 written in Cinch. Linux, 64-bit.
 
+**Don't read units from files of people you don't trust, until this is repaired** (found 2026-12-26). A small
+file can keep the reader of units, `check_units` from Rust and Python, busy for a very long time, in two ways:
+
+- An entry of one byte may name a shape with very many attributes that take no bytes, and all of them are walked for
+  each such entry.
+- Each unit reads its whole abbreviation table again, however small the unit is.
+
+By calculation, not measured: two sections of 1 MiB each can ask for some 500 billion steps, about 1,000,000 entries
+times 500,000 attributes.
+
 ```python
 import cinch_dwarf
 

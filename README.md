@@ -10,6 +10,16 @@ this library and gimli disagree, the bug is ours until the DWARF specification s
 
 ## Status
 
+**Don't read units from files of people you don't trust, until this is repaired** (found 2026-12-26). A small
+file can keep the reader of units, `check_units` from Rust and Python, busy for a very long time, in two ways:
+
+- An entry of one byte may name a shape with very many attributes that take no bytes, and all of them are walked for
+  each such entry.
+- Each unit reads its whole abbreviation table again, however small the unit is.
+
+By calculation, not measured: two sections of 1 MiB each can ask for some 500 billion steps, about 1,000,000 entries
+times 500,000 attributes.
+
 **Two crashes found on 2026-12-25 are fixed.** Before that, `find-line` stopped the calling program on a valid
 line table of very many rows (about 21,700 on a 2 MiB stack, 87,200 on 8 MiB), and `check-units` on very many
 abbreviations (about 18,600 on 2 MiB). Both now pass cases of a million bytes, called from Rust and Python (52 of 52
